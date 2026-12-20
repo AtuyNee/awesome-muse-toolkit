@@ -38,7 +38,7 @@ class RepoTest(unittest.TestCase):
             self.assertTrue(path.stat().st_mode & 0o111, wrapper)
             py_compile.compile(path, doraise=True)
         py_compile.compile(ROOT / "tools" / "install-cli-tools.py", doraise=True)
-        py_compile.compile(ROOT / "tools" / "sync-from-muse.py", doraise=True)
+        py_compile.compile(ROOT / "scripts" / "maintainer" / "sync-from-muse.py", doraise=True)
 
     def test_manifest_matches_indexed_items(self):
         manifest = json.loads((ROOT / "toolkit.json").read_text())

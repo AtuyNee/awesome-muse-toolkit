@@ -2,9 +2,11 @@
 
 Contributions should keep the toolkit lighter, not heavier.
 
-When adding, changing, or removing a managed skill/tool, update
-`toolkit.json`, `README.md`, and `CREDITS.md` in the same change, run
-`tools/sync-from-muse.py`, run the tests, and verify CI after pushing.
+Managed Muse skill/tool changes are queued during the day and synchronized
+once with the daily Log resource Muse batch. That batch updates
+`toolkit.json`, `README.md`, and `CREDITS.md`, runs the maintainer-only
+`scripts/maintainer/sync-from-muse.py`, runs the tests, makes one push, and
+verifies CI. Visitors do not need the maintainer sync script.
 
 - Credit the original project for every adapted idea or tool.
 - State what was borrowed, what changed, and what was deliberately not adopted.

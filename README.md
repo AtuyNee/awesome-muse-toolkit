@@ -127,18 +127,21 @@ They are evidence from one Muse VM on 2026-12-19, not universal claims.
 
 ## Maintenance rule
 
-This index is maintained with the toolkit itself. When a managed Muse skill,
-wrapper, installer entry, or upstream tool is added, changed, or removed, the
-same work updates `toolkit.json`, this README, and `CREDITS.md`, then runs:
+This index is synchronized once per day with the Log resource Muse batch, not
+after every small change. During the day, managed skill/tool changes are queued
+in that log. At day rollover, the batch updates `toolkit.json`, this README,
+and `CREDITS.md` as needed, runs the maintainer-only sync script, audits for
+secrets/private data, runs tests, makes one commit/push, and verifies CI:
 
 ```bash
-tools/sync-from-muse.py
+scripts/maintainer/sync-from-muse.py
 python -m unittest discover -s tests -v
 ```
 
-After the secret/private-data audit passes, the change is committed, pushed,
-and CI is verified. Private/account-specific resources, system skills, secret
-material, browser state, and upstream binaries do not belong in this index.
+Visitors do not need `scripts/maintainer/sync-from-muse.py`; it only copies
+managed skills/wrappers from the maintainer's Muse workspace into this public
+index. Private/account-specific resources, system skills, secret material,
+browser state, and upstream binaries do not belong in this index.
 
 ## Credits and licenses
 

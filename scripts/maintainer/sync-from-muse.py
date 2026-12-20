@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Sync managed Muse skills/wrappers into this repository.
+"""Maintainer-only: sync managed Muse skills/wrappers into this repository.
 
-The manifest in toolkit.json is the source of truth for what belongs in the
-public index. Add a new skill/tool there, credit it in README.md and
-CREDITS.md, then run this script before tests/commit/push.
+Visitors do not need this script. It exists so the daily Log resource Muse
+batch can copy the current managed skills/wrappers from a Muse workspace into
+the public index once per day, instead of pushing after every small change.
+The manifest in toolkit.json is the source of truth for what belongs here.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import shutil
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE = Path.home() / "workspace"
 MANIFEST = ROOT / "toolkit.json"
 IGNORED_NAMES = {".write-lock", "__pycache__"}
