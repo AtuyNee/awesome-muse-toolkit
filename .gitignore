@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.DS_Store
+.write-lock
+manifest.json
+context-mode/
+context-mode-data/
+registry.jsonl
+*.db
+*.db-wal
+*.db-shm

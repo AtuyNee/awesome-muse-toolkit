@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Read-only Muse skill inventory and health check.
+
+Adapted from muse-skill-manager's inventory/health idea, but aware of Muse's
+SKILL.md + skill.yaml layout. It never modifies skills and never invents usage.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+HOME = Path.home()
+ROOTS = [("system", Path("/opt/muse/skills")), ("custom", HOME / "workspace/custom-skills")]
+CATEGORIES = [
+    ("internet/research", "search research web browser social youtube reddit twitter news reader scrape"),
+    ("media/design", "image video audio podcast photo design avatar print artwork"),
+    ("office/knowledge", "email calendar document meeting note scheduling knowledge drive docs"),
+    ("coding/automation", "code github connector debug deploy automation cron workflow skill context"),
+    ("commerce/travel", "shopping grocery food flight hotel restaurant travel ticket marketplace"),
+    ("health/life", "health fitness sleep workout home place"),
+    ("finance/business", "finance budget payment business store ads marketing"),
+]
+STOP = set("the and for with when user use using Muse skill skills into from that this are your their "
+            "yang dan untuk dengan saat pengguna menggunakan".split())
+
+
+def parse_simple_yaml(text):
+    data = {}
+    for line in text.splitlines():
+        m = re.match(r"^([A-Za-z_][\w-]*):\s*(.*)$", line)
+        if m:
+            data[m.group(1)] = m.group(2).strip().strip("'\"")
+    return data
+
+
+def frontmatter(text):
+    if not text.startswith("---"):
+        return {}
+    end = text.find("\n---", 3)
+    return parse_simple_yaml(text[3:end]) if end != -1 else {}
+
+
+def first_paragraph(text):
+    body = re.sub(r"^---.*?\n---", "", text, flags=re.S)
+    for para in re.split(r"\n\s*\n", body):
+        para = para.strip()
+        if para and not para.startswith("#") and not para.startswith("- "):
+            return re.sub(r"\s+", " ", para)[:240]
+    return ""
+
+
+def category(name, desc):
+    hay = f"{name} {desc}".lower()
+    best, score = "other", 0
+    for label, words in CATEGORIES:
+        hits = sum(1 for w in words.split() if w in hay)
+        if hits > score:
+            best, score = label, hits
+    return best
+
+
+def tokens(text):
+    return {w for w in re.findall(r"[a-z0-9][a-z0-9_-]{2,}", text.lower()) if w not in STOP}
+
+
+def scan():
+    agents = (HOME / "AGENTS.md").read_text(errors="ignore") if (HOME / "AGENTS.md").exists() else ""
+    skills = []
+    for source, root in ROOTS:
+        if not root.exists():
+            continue
+        for folder in sorted(p for p in root.iterdir() if p.is_dir()):
+            skill_md = folder / "SKILL.md"
+            if not skill_md.exists():
+                continue
+            text = skill_md.read_text(errors="replace")
+            meta = frontmatter(text)
+            yaml_path = folder / "skill.yaml"
+            yaml_meta = parse_simple_yaml(yaml_path.read_text(errors="replace")) if yaml_path.exists() else {}
+            name = yaml_meta.get("name") or meta.get("name") or folder.name
+            desc = yaml_meta.get("description") or meta.get("description") or first_paragraph(text)
+            files = [p for p in folder.rglob("*") if p.is_file()]
+            skills.append({
+                "name": name,
+                "folder": folder.name,
+                "source": source,
+                "path": str(folder),
+                "title": yaml_meta.get("title", ""),
+                "description": desc,
+                "category": yaml_meta.get("category") or category(name, desc),
+                "skill_md_bytes": skill_md.stat().st_size,
+                "total_bytes": sum(p.stat().st_size for p in files),
+                "file_count": len(files),
+                "has_skill_yaml": yaml_path.exists(),
+                "include_in_prompt": yaml_meta.get("include_in_prompt", ""),
+                "referenced_in_agents": name in agents or folder.name in agents,
+                "modified": datetime.fromtimestamp(skill_md.stat().st_mtime, timezone.utc).isoformat(),
+                "usage": "unknown",
+            })
+    by_name = collections.defaultdict(list)
+    for s in skills:
+        by_name[s["name"].lower()].append(s)
+    for s in skills:
+        reasons, level = [], "green"
+        if len(by_name[s["name"].lower()]) > 1:
+            level = "orange"; reasons.append("duplicate skill name")
+        if not s["description"]:
+            level = "yellow" if level == "green" else level; reasons.append("missing description")
+        if s["source"] == "custom" and not s["has_skill_yaml"]:
+            level = "yellow" if level == "green" else level; reasons.append("custom skill missing skill.yaml")
+        if s["skill_md_bytes"] > 20000:
+            level = "yellow" if level == "green" else level
+            reasons.append(f"large SKILL.md ({s['skill_md_bytes']} bytes; file size is not token usage)")
+        s["health"], s["health_reasons"] = level, reasons
+    overlaps = []
+    for i, a in enumerate(skills):
+        ta = tokens(a["name"] + " " + a["description"])
+        for b in skills[i + 1:]:
+            tb = tokens(b["name"] + " " + b["description"])
+            if not ta or not tb:
+                continue
+            score = len(ta & tb) / len(ta | tb)
+            if score >= 0.34:
+                overlaps.append({"skills": [a["name"], b["name"]], "jaccard": round(score, 3),
+                                 "note": "candidate only; human review required"})
+    catalog_entries = 0
+    cfg = HOME / "config/skills.yaml"
+    if cfg.exists():
+        catalog_entries = len(re.findall(r"^  [A-Za-z0-9_.-]+:\n    status:", cfg.read_text(errors="ignore"), re.M))
+    summary = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "total_local_skills": len(skills),
+        "system": sum(s["source"] == "system" for s in skills),
+        "custom": sum(s["source"] == "custom" for s in skills),
+        "catalog_config_entries": catalog_entries,
+        "by_health": dict(collections.Counter(s["health"] for s in skills)),
+        "by_category": dict(collections.Counter(s["category"] for s in skills)),
+        "custom_skill_md_bytes": sum(s["skill_md_bytes"] for s in skills if s["source"] == "custom"),
+        "system_skill_md_bytes": sum(s["skill_md_bytes"] for s in skills if s["source"] == "system"),
+        "largest": [{"name": s["name"], "source": s["source"], "skill_md_bytes": s["skill_md_bytes"]}
+                    for s in sorted(skills, key=lambda x: -x["skill_md_bytes"])[:8]],
+        "attention": [{"name": s["name"], "source": s["source"], "health": s["health"],
+                       "reasons": s["health_reasons"]} for s in skills if s["health"] != "green"],
+        "overlap_candidates": sorted(overlaps, key=lambda x: -x["jaccard"])[:20],
+        "usage_note": "usage is unknown unless a real invocation log is supplied; file size/mtime are not usage",
+    }
+    return {"summary": summary, "skills": skills}
+
+
+def markdown(payload):
+    s = payload["summary"]
+    lines = ["# Muse skill inventory", "",
+             f"- Local skills: {s['total_local_skills']} ({s['system']} system, {s['custom']} custom)",
+             f"- Catalog config entries: {s['catalog_config_entries']}",
+             f"- Health: {s['by_health']}",
+             f"- Categories: {s['by_category']}",
+             "- Usage: unknown unless measured from a real invocation log", "",
+             "| Skill | Source | Category | Health | SKILL.md bytes | Description |",
+             "|---|---|---|---|---:|---|"]
+    for x in payload["skills"]:
+        desc = x["description"].replace("|", "\\|")[:140]
+        lines.append(f"| {x['name']} | {x['source']} | {x['category']} | {x['health']} | {x['skill_md_bytes']} | {desc} |")
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Read-only Muse skill inventory")
+    parser.add_argument("--json", help="write full JSON payload to this path")
+    parser.add_argument("--md", help="write Markdown report to this path")
+    parser.add_argument("--full", action="store_true", help="print full payload instead of summary")
+    args = parser.parse_args()
+    payload = scan()
+    if args.json:
+        Path(args.json).write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    if args.md:
+        Path(args.md).write_text(markdown(payload), encoding="utf-8")
+    print(json.dumps(payload if args.full else payload["summary"], ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,133 @@
+# Awesome Muse Toolkit
+
+[![CI](https://github.com/AtuyNee/awesome-muse-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/AtuyNee/awesome-muse-toolkit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+A curated index of skills, wrappers, and optimization tools adapted for a
+[Muse](https://muse.ai) personal agent environment.
+
+This is not a dump of upstream projects. Each item was studied, tested in
+isolation where practical, and then adapted to Muse's filesystem, browser,
+connectors, memory, and safety boundaries. Original projects are credited in
+the tables below and in [CREDITS.md](CREDITS.md). Upstream binaries and source
+packages are **not** vendored here.
+
+## Contents
+
+- [Skills](#skills)
+- [Muse wrappers](#muse-wrappers)
+- [Upstream CLI tools](#upstream-cli-tools)
+- [Evaluated but not adopted as-is](#evaluated-but-not-adopted-as-is)
+- [Install](#install)
+- [Design principles](#design-principles)
+- [Benchmarks and evidence](#benchmarks-and-evidence)
+- [Credits and licenses](#credits-and-licenses)
+
+## Skills
+
+| Skill | What it does | Adapted from / inspired by |
+|---|---|---|
+| [`context_budget`](skills/context_budget/) | Keeps large tool/page output out of context with aggregation, local FTS5 indexing, capped slices, and a complementary public-page browser route. | [context-mode](https://github.com/mksglu/context-mode), [Lightpanda](https://github.com/lightpanda-io/browser) |
+| [`internet_reach`](skills/internet_reach/) | Routes public GitHub, V2EX, Bilibili, YouTube, RSS, and web reading through deterministic tools while keeping official connectors/browser/social search primary and login channels parked. | [Agent-Reach](https://github.com/Panniantong/Agent-Reach) |
+| [`skill_inventory`](skills/skill_inventory/) | Read-only inventory and health audit for Muse system/custom skills, overlap candidates, context size, and honest unknown usage. | [muse-skill-manager](https://github.com/zhenbai123/muse-skill-manager) |
+| [`active_learning`](skills/active_learning/) | Checks memory/methods/skills/connectors first, researches reliable sources, tests in isolation, records verified methods, and promotes stable workflows to skills. | [muse-active-learning](https://github.com/shuo4476-ship-it/muse-active-learning) |
+
+## Muse wrappers
+
+These wrappers are original glue code for Muse. They do not replace the
+upstream projects credited beside them.
+
+| Command | Purpose | Upstream / credit |
+|---|---|---|
+| [`ctx`](tools/bin/ctx) | Runs and indexes large output through a local context-mode MCP engine; returns aggregates or relevant slices with a stdout cap. | [context-mode](https://github.com/mksglu/context-mode) |
+| [`lp-fetch`](tools/bin/lp-fetch) | Safe defaults for Lightpanda public-page fetching: telemetry off, proxy inherited, output capped, local/private URLs refused. | [Lightpanda](https://github.com/lightpanda-io/browser) |
+| [`reach`](tools/bin/reach) | Public-first structured router for GitHub, V2EX, Bilibili, YouTube search/metadata/subtitles, RSS, and web. Login-only channels are explicitly parked. | [Agent-Reach](https://github.com/Panniantong/Agent-Reach), [yt-dlp](https://github.com/yt-dlp/yt-dlp) |
+| [`skill-inventory`](tools/bin/skill-inventory) | Read-only Muse skill inventory with `SKILL.md` + `skill.yaml` awareness, health flags, and overlap candidates. | [muse-skill-manager](https://github.com/zhenbai123/muse-skill-manager) |
+| [`method-registry`](tools/bin/method-registry) | JSONL registry for verified methods, evidence, limits, reuse, improvements, and skill-promotion candidates. | [muse-active-learning](https://github.com/shuo4476-ship-it/muse-active-learning) |
+| [`install-cli-tools.py`](tools/install-cli-tools.py) | Installs/updates the upstream CLI tools below into `~/workspace/tools`, verifies published digests/integrity where available, and records provenance. | See upstream table |
+
+## Upstream CLI tools
+
+The installer downloads these from their official release/package sources. It
+does not bundle their binaries in this repository.
+
+| Tool | Tested version | Use in Muse | License |
+|---|---:|---|---|
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | 16.0.0 | Fast recursive text/code search | MIT / Unlicense |
+| [fd](https://github.com/sharkdp/fd) | 10.5.2 | Fast file/directory discovery | MIT / Apache-2.0 |
+| [ast-grep](https://github.com/ast-grep/ast-grep) | 0.51.4 | Structural code search and rewriting | MIT |
+| [tokei](https://github.com/XAMPPRocky/tokei) | 15.0.0 | Code statistics by language | MIT / Apache-2.0 |
+| [hyperfine](https://github.com/sharkdp/hyperfine) | 2.0.0 | Repeatable command benchmarking | MIT / Apache-2.0 |
+| [Lightpanda](https://github.com/lightpanda-io/browser) | 1.0.10 | Complementary headless browser for public JS pages | AGPL-3.0 |
+| [context-mode](https://github.com/mksglu/context-mode) | 2.2.22 | Local MCP engine for large-output indexing/search | Elastic-2.0 |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | 2026.12.12 | Public video metadata, search, and subtitles | Unlicense |
+
+## Evaluated but not adopted as-is
+
+| Project | Decision |
+|---|---|
+| [caveman](https://github.com/JuliusBrussee/caveman) | Not installed. Its concise-output and read-less principles overlap with `context_budget`; the full proxy/model-routing system does not fit Muse's runtime. |
+| Agent-Reach login channels | Parked. No browser-cookie copying, primary-account automation, or mass installation of third-party channel CLIs. A login channel needs a separate burner-account decision. |
+| muse-skill-manager panel | Not generated automatically. `skill-inventory` emits JSON/Markdown first; a visual panel can be built on demand from that data. |
+| muse-active-learning global snippet | Not copied verbatim. The method registry keeps the learning loop without forcing GitHub search or approval for every small method. |
+
+## Install
+
+Clone the repository, copy the skills into Muse's custom-skills directory,
+copy the wrappers into `~/workspace/tools/bin`, then install upstream tools:
+
+```bash
+git clone https://github.com/AtuyNee/awesome-muse-toolkit.git
+cd awesome-muse-toolkit
+
+mkdir -p ~/workspace/custom-skills ~/workspace/tools/bin ~/workspace/methods
+cp -R skills/context_budget skills/internet_reach skills/skill_inventory skills/active_learning \
+  ~/workspace/custom-skills/
+cp tools/bin/ctx tools/bin/lp-fetch tools/bin/reach tools/bin/skill-inventory tools/bin/method-registry \
+  ~/workspace/tools/bin/
+cp tools/install-cli-tools.py ~/workspace/tools/
+chmod +x ~/workspace/tools/bin/* ~/workspace/tools/install-cli-tools.py
+
+~/workspace/tools/install-cli-tools.py
+export PATH="$HOME/workspace/tools/bin:$PATH"
+reach doctor
+skill-inventory
+method-registry list
+```
+
+Notes:
+
+- `ctx` expects context-mode at `~/workspace/tools/context-mode/package` and
+  stores its index under `~/workspace/context-mode/data`.
+- `lp-fetch` expects the Lightpanda binary beside it in
+  `~/workspace/tools/bin`.
+- `reach` uses `yt-dlp`, `lp-fetch`, and `ctx` from the same bin directory.
+- `method-registry` stores data in `~/workspace/methods/registry.jsonl`.
+  See [`examples/method-registry.jsonl`](examples/method-registry.jsonl).
+
+## Design principles
+
+- **Optimize, do not burden.** A complementary tool does not need to become
+  the main route.
+- **Public and official routes first.** Connectors, browser, and social search
+  stay primary where they already work.
+- **No cookie copying.** Login-only channels are parked until there is an
+  explicit burner-account decision.
+- **Aggregate before reading.** Large raw output belongs in a local index or a
+  script, not in the model context.
+- **Honest evidence.** File size is not token usage, unknown usage stays
+  unknown, and local benchmarks are reported with their sample and date.
+- **Credit upstream work.** Adaptations name the original project, what was
+  borrowed, what was changed, and what was deliberately not adopted.
+
+## Benchmarks and evidence
+
+Local measurements and test notes are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+They are evidence from one Muse VM on 2026-12-19, not universal claims.
+
+## Credits and licenses
+
+Original skills, wrappers, installer glue, and documentation in this
+repository are MIT-licensed. Upstream projects keep their own licenses and are
+credited in [CREDITS.md](CREDITS.md). In particular, Lightpanda is AGPL-3.0 and
+context-mode is Elastic-2.0; neither upstream codebase is vendored here.

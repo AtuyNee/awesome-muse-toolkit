@@ -1,0 +1,8 @@
+name: "internet_reach"
+title: "Reach public internet channels"
+description: "Route public web, GitHub, V2EX, Bilibili, YouTube search/metadata/subtitles, and RSS through Muse's reach CLI; use official connectors/browser/social search first and park login-only channels."
+category: "Work and knowledge"
+include_in_prompt: true
+skill_improvement:
+  managed: true
+  status: active

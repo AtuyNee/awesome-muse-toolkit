@@ -1,0 +1,8 @@
+name: "skill_inventory"
+title: "Inventory and audit Muse skills"
+description: "Read-only inventory of Muse system/custom skills with health, overlap candidates, context size, catalog counts, and honest unknown usage; use for skill audits, cleanup candidates, or a management panel."
+category: "Work and knowledge"
+include_in_prompt: true
+skill_improvement:
+  managed: true
+  status: active

@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Lightweight active-learning method registry for Muse.
+
+Records verified methods, evidence, limits, reuse and improvements. Promotion
+to a skill is evidence-based, not a rigid count ritual.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from datetime import date
+from pathlib import Path
+
+ROOT = Path.home() / "workspace/methods"
+REGISTRY = ROOT / "registry.jsonl"
+
+
+def load():
+    if not REGISTRY.exists():
+        return []
+    return [json.loads(line) for line in REGISTRY.read_text().splitlines() if line.strip()]
+
+
+def save(rows):
+    ROOT.mkdir(parents=True, exist_ok=True)
+    REGISTRY.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+
+
+def slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:64]
+
+
+def find(rows, key):
+    for row in rows:
+        if key in (row["id"], row["name"]):
+            return row
+    raise SystemExit(f"method not found: {key}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Muse active-learning method registry")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list")
+    add = sub.add_parser("add")
+    add.add_argument("name"); add.add_argument("--problem", required=True)
+    add.add_argument("--method", required=True); add.add_argument("--source", default="")
+    add.add_argument("--evidence", default=""); add.add_argument("--limits", default="")
+    add.add_argument("--status", default="verified", choices=["candidate", "verified", "promoted", "rejected"])
+    add.add_argument("--skill", default="")
+    for name in ("use", "improve"):
+        p = sub.add_parser(name); p.add_argument("key"); p.add_argument("--note", default="")
+    sub.add_parser("promote-check")
+    args = parser.parse_args()
+    rows = load()
+    today = date.today().isoformat()
+    if args.cmd == "list":
+        print(json.dumps(rows, ensure_ascii=False, indent=2)); return
+    if args.cmd == "add":
+        row_id = slug(args.name)
+        if any(r["id"] == row_id for r in rows):
+            raise SystemExit(f"method already exists: {row_id}")
+        row = {"id": row_id, "name": args.name, "problem": args.problem, "method": args.method,
+               "source": args.source, "evidence": args.evidence, "limits": args.limits,
+               "uses": 1, "improvements": 0, "status": args.status, "skill": args.skill,
+               "created": today, "updated": today, "history": [{"date": today, "event": "added"}]}
+        rows.append(row); save(rows); print(json.dumps(row, ensure_ascii=False, indent=2)); return
+    if args.cmd in ("use", "improve"):
+        row = find(rows, args.key)
+        field = "uses" if args.cmd == "use" else "improvements"
+        row[field] += 1; row["updated"] = today
+        row.setdefault("history", []).append({"date": today, "event": args.cmd, "note": args.note})
+        save(rows); print(json.dumps(row, ensure_ascii=False, indent=2)); return
+    if args.cmd == "promote-check":
+        out = []
+        for r in rows:
+            ready = r["status"] == "verified" and r["uses"] >= 3 and bool(r["evidence"])
+            strong = r["uses"] >= 5 and r["improvements"] >= 2
+            out.append({"id": r["id"], "status": r["status"], "uses": r["uses"],
+                        "improvements": r["improvements"], "promotion_candidate": ready,
+                        "strong_signal": strong,
+                        "note": "counts are signals; promote only when reuse, stability and trigger clarity justify a skill"})
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

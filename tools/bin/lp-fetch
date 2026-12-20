@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Fetch a public page with Lightpanda as Muse's complementary browser.
+
+Defaults are deliberately narrow: telemetry off, settled wait, Markdown dump,
+stdout capped, Muse VM proxy inherited, and private/local URLs refused. This
+is not for login, sensitive signup, visual QA, or bot-challenge pages.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import ipaddress
+import os
+import subprocess
+import sys
+import time
+import urllib.parse
+from pathlib import Path
+
+HOME = Path.home()
+LIGHTPANDA = HOME / "workspace/tools/bin/lightpanda"
+CTX = HOME / "workspace/tools/bin/ctx"
+
+
+def validate_public_url(url: str) -> None:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("only http/https URLs with a hostname are allowed")
+    host = parsed.hostname.lower().rstrip(".")
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".home", ".lan")):
+        raise ValueError(f"refusing local/internal URL host: {host}")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return
+    if not ip.is_global:
+        raise ValueError(f"refusing non-public IP URL: {host}")
+
+
+def cap_bytes(data: bytes, max_bytes: int | None) -> bytes:
+    if max_bytes is None or max_bytes <= 0 or len(data) <= max_bytes:
+        return data
+    marker = f"\n[lp-fetch truncated {len(data) - max_bytes} bytes; use --out, --index, or --full]\n".encode()
+    keep = max(0, max_bytes - len(marker))
+    return data[:keep] + marker
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("url")
+    parser.add_argument(
+        "--dump",
+        default="markdown",
+        choices=["markdown", "html", "structured_data", "semantic_tree", "semantic_tree_text"],
+    )
+    parser.add_argument("--selector", help="CSS selector to dump (markdown/html)")
+    parser.add_argument(
+        "--strip",
+        action="append",
+        choices=["clutter", "css", "js", "invisible", "shell", "ui"],
+        help="Strip mode; repeatable",
+    )
+    parser.add_argument(
+        "--wait-until",
+        default="settled",
+        choices=["domcontentloaded", "load", "networkidle", "networkalmostidle", "settled", "done"],
+    )
+    parser.add_argument("--wait-selector")
+    parser.add_argument("--wait-script")
+    parser.add_argument("--wait-ms", type=int, default=10_000)
+    parser.add_argument("--max-bytes", type=int, default=16_000, help="Cap stdout; 0 means no cap")
+    parser.add_argument("--full", action="store_true", help="Do not cap stdout")
+    parser.add_argument("--out", help="Write full dump to this file and print metadata only")
+    parser.add_argument("--index", action="store_true", help="Index full dump with ctx instead of printing it")
+    parser.add_argument("--source", help="ctx source label when --index is used")
+    parser.add_argument("--project", default=".", help="ctx project directory when --index is used")
+    parser.add_argument("--show-bytes", type=int, default=0, help="With --index/--out, also print this many head bytes")
+    parser.add_argument("--obey-robots", action="store_true", help="Obey robots.txt (use for bulk crawling)")
+    parser.add_argument("--timeout", type=int, default=35, help="Process timeout seconds")
+    args = parser.parse_args()
+
+    try:
+        validate_public_url(args.url)
+        if not LIGHTPANDA.is_file():
+            raise RuntimeError(f"Lightpanda binary missing: {LIGHTPANDA}")
+
+        command = [
+            str(LIGHTPANDA),
+            "fetch",
+            "--dump",
+            args.dump,
+            "--wait-until",
+            args.wait_until,
+            "--wait-ms",
+            str(args.wait_ms),
+            "--fail-on-http-error",
+        ]
+        proxy = (
+            os.environ.get("HTTPS_PROXY")
+            or os.environ.get("https_proxy")
+            or os.environ.get("ALL_PROXY")
+            or os.environ.get("all_proxy")
+        )
+        if proxy:
+            command += ["--http-proxy", proxy]
+        else:
+            command.append("--block-private-networks")
+        if args.obey_robots:
+            command.append("--obey-robots")
+        if args.selector:
+            command += ["--dump-selector", args.selector]
+        for strip in args.strip or []:
+            command += ["--strip-mode", strip]
+        if args.wait_selector:
+            command += ["--wait-selector", args.wait_selector]
+        if args.wait_script:
+            command += ["--wait-script", args.wait_script]
+        command.append(args.url)
+
+        env = os.environ.copy()
+        env["LIGHTPANDA_DISABLE_TELEMETRY"] = "true"
+        env["LIGHTPANDA_DISABLE_CORE_DUMP"] = "1"
+        started = time.perf_counter()
+        result = subprocess.run(command, capture_output=True, timeout=args.timeout, env=env)
+        elapsed = time.perf_counter() - started
+        data = result.stdout
+        stderr = result.stderr.decode(errors="replace").strip()
+        print(
+            f"lp-fetch: exit={result.returncode} time={elapsed:.3f}s bytes={len(data)} "
+            f"dump={args.dump} url={args.url}",
+            file=sys.stderr,
+        )
+        if stderr:
+            print(stderr[:2000], file=sys.stderr)
+        if result.returncode != 0:
+            if data:
+                sys.stdout.buffer.write(cap_bytes(data, 4_000))
+            return result.returncode
+
+        if args.out:
+            out = Path(args.out).expanduser()
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(data)
+            print(f"wrote {out} bytes={len(data)} sha256={hashlib.sha256(data).hexdigest()}")
+            if args.show_bytes:
+                sys.stdout.buffer.write(cap_bytes(data, args.show_bytes))
+            return 0
+
+        if args.index:
+            source = args.source or args.url
+            indexed = subprocess.run(
+                [str(CTX), "index-content", "--project", args.project, "--source", source],
+                input=data,
+                capture_output=True,
+                timeout=60,
+            )
+            sys.stdout.buffer.write(indexed.stdout)
+            if indexed.stderr:
+                sys.stderr.buffer.write(indexed.stderr)
+            print(f"indexed_bytes={len(data)} source={source}")
+            if args.show_bytes:
+                sys.stdout.buffer.write(cap_bytes(data, args.show_bytes))
+            return indexed.returncode
+
+        max_bytes = None if args.full or args.max_bytes == 0 else args.max_bytes
+        sys.stdout.buffer.write(cap_bytes(data, max_bytes))
+        return 0
+    except Exception as exc:
+        print(f"lp-fetch: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,8 @@
+name: "active_learning"
+title: "Learn and retain verified methods"
+description: "When stuck or a result misses the mark, check memory/methods/skills/connectors first, research reliable sources, test in isolation, retain verified methods in the registry, and promote stable reusable workflows to skills."
+category: "Work and knowledge"
+include_in_prompt: true
+skill_improvement:
+  managed: true
+  status: active

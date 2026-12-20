@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""Muse wrapper for the local context-mode MCP engine.
+
+The upstream package is used only as a local MCP engine. This wrapper does not
+run its agent setup, hooks, upgrade, or hosted Gateway. Large raw output stays
+in ~/workspace/context-mode/data; stdout is capped for Muse's context.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.parse
+from pathlib import Path
+
+HOME = Path.home()
+PACKAGE_CLI = HOME / "workspace/tools/context-mode/package/cli.mjs"
+DATA_DIR = HOME / "workspace/context-mode/data"
+DEFAULT_MAX_BYTES = 12_000
+SENSITIVE_NAME = re.compile(
+    r"(^\.env($|\.)|credential|secret|token|cookie|auth\.json$|\.(pem|key|p12|pfx)$|^id_(rsa|ed25519))",
+    re.IGNORECASE,
+)
+SENSITIVE_PARTS = {".ssh", ".gnupg", ".aws", ".azure", ".kube"}
+
+
+def cap_text(text: str, max_bytes: int | None) -> str:
+    if max_bytes is None or max_bytes <= 0:
+        return text
+    data = text.encode()
+    if len(data) <= max_bytes:
+        return text
+    marker = f"\n[ctx wrapper truncated {len(data) - max_bytes} bytes; search the index for the rest]\n"
+    keep = max(0, max_bytes - len(marker.encode()))
+    return data[:keep].decode(errors="ignore") + marker
+
+
+def validate_public_url(url: str) -> None:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("only http/https URLs with a hostname are allowed")
+    host = parsed.hostname.lower().rstrip(".")
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".home", ".lan")):
+        raise ValueError(f"refusing local/internal URL host: {host}")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return
+    if not ip.is_global:
+        raise ValueError(f"refusing non-public IP URL: {host}")
+
+
+def guard_index_path(path: Path, allow_sensitive: bool) -> Path:
+    resolved = path.expanduser().resolve()
+    if allow_sensitive:
+        return resolved
+    if SENSITIVE_PARTS.intersection(resolved.parts) or SENSITIVE_NAME.search(resolved.name):
+        raise ValueError(f"refusing to index sensitive-looking path: {resolved}")
+    blocked_roots = [
+        HOME / "workspace/browser-local/profile",
+        HOME / "workspace/browser-local/profile-noext",
+        HOME / "workspace/context-mode/data",
+    ]
+    for root in blocked_roots:
+        try:
+            resolved.relative_to(root.resolve())
+        except ValueError:
+            continue
+        raise ValueError(f"refusing to index browser/context data path: {resolved}")
+    return resolved
+
+
+class ContextMode:
+    def __init__(self, project: Path):
+        if not PACKAGE_CLI.is_file():
+            raise RuntimeError(f"context-mode package missing: {PACKAGE_CLI}")
+        if not project.is_dir():
+            raise RuntimeError(f"project directory does not exist: {project}")
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        env = os.environ.copy()
+        env["CONTEXT_MODE_DATA_DIR"] = str(DATA_DIR)
+        env["CTX_MCP_HINT_EVERY"] = "1000000"
+        self.project = project
+        self.next_id = 0
+        # Upstream requires a known agent id to derive the project database.
+        # "codex" is only that internal namespace; no Codex config/hooks are used.
+        self.proc = subprocess.Popen(
+            ["node", str(PACKAGE_CLI), "server", "--agent", "codex"],
+            cwd=project,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+        )
+        self.rpc(
+            "initialize",
+            {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": {"name": "muse-ctx-wrapper", "version": "1"},
+            },
+        )
+        self.notify("notifications/initialized", {})
+
+    def notify(self, method: str, params: dict) -> None:
+        assert self.proc.stdin is not None
+        self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": method, "params": params}) + "\n")
+        self.proc.stdin.flush()
+
+    def rpc(self, method: str, params: dict) -> dict:
+        assert self.proc.stdin is not None and self.proc.stdout is not None
+        self.next_id += 1
+        self.proc.stdin.write(
+            json.dumps({"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params}) + "\n"
+        )
+        self.proc.stdin.flush()
+        line = self.proc.stdout.readline()
+        if not line:
+            stderr = self.proc.stderr.read() if self.proc.stderr else ""
+            raise RuntimeError(f"context-mode MCP closed unexpectedly: {stderr[:1000]}")
+        result = json.loads(line)
+        if "error" in result:
+            raise RuntimeError(f"context-mode MCP error: {result['error']}")
+        return result
+
+    def call(self, name: str, arguments: dict) -> tuple[str, bool]:
+        result = self.rpc("tools/call", {"name": name, "arguments": arguments}).get("result", {})
+        content = result.get("content", [])
+        text = "\n".join(
+            str(item.get("text", "")) for item in content if isinstance(item, dict) and item.get("type") == "text"
+        )
+        if not text and content:
+            text = json.dumps(content, ensure_ascii=False)
+        return text, bool(result.get("isError"))
+
+    def close(self) -> None:
+        try:
+            if self.proc.stdin:
+                self.proc.stdin.close()
+            self.proc.wait(timeout=2)
+        except Exception:
+            self.proc.kill()
+
+    def __enter__(self) -> "ContextMode":
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
+
+
+def print_result(text: str, is_error: bool, max_bytes: int | None) -> int:
+    print(cap_text(text, max_bytes), end="" if text.endswith("\n") else "\n")
+    return 1 if is_error else 0
+
+
+def execute_exit_code(text: str, is_error: bool) -> int:
+    match = re.match(r"exit\s+(-?\d+)\b", text.strip())
+    if match:
+        code = int(match.group(1))
+        return code if code != 0 else (1 if is_error else 0)
+    return 1 if is_error else 0
+
+
+def add_common(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--project", default=".", help="Project directory for the index (default: cwd)")
+    parser.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_BYTES, help="Cap stdout bytes; 0 means no cap")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("execute", help="Run code; only printed output returns, full output is indexed")
+    add_common(p)
+    p.add_argument("--language", required=True, help="shell, javascript, python, or another upstream runtime")
+    p.add_argument("--code", help="Code to run; omit to read stdin")
+    p.add_argument("--file", help="File for upstream ctx_execute file mode")
+    p.add_argument("--intent", help="What you need from the output")
+    p.add_argument("--search-intent", action="store_true", help="After a large run, append an index search for --intent")
+    p.add_argument("--timeout-ms", type=int)
+
+    p = sub.add_parser("shell", help="Run a shell command through ctx_execute")
+    add_common(p)
+    p.add_argument("code", help="Shell command")
+    p.add_argument("--intent")
+    p.add_argument("--search-intent", action="store_true")
+    p.add_argument("--timeout-ms", type=int)
+
+    p = sub.add_parser("batch", help="Run several shell commands, index output, and search queries")
+    add_common(p)
+    p.add_argument("--command", action="append", required=True, dest="commands")
+    p.add_argument("--query", action="append", required=True, dest="queries")
+
+    p = sub.add_parser("index", help="Index a file or public URL")
+    add_common(p)
+    p.add_argument("target", help="File path or http/https URL")
+    p.add_argument("--source", help="Source label")
+    p.add_argument("--allow-sensitive", action="store_true", help="Override the sensitive-path guard")
+
+    p = sub.add_parser("index-content", help="Index stdin content")
+    add_common(p)
+    p.add_argument("--source", required=True)
+
+    p = sub.add_parser("search", help="Search indexed output/content")
+    add_common(p)
+    p.add_argument("queries", nargs="+")
+    p.add_argument("--scope", default="project", choices=["project", "session", "worktree"])
+    p.add_argument("--source")
+    p.add_argument("--offset", type=int)
+    p.add_argument("--sort")
+
+    p = sub.add_parser("stats", help="Show context savings")
+    add_common(p)
+    p.add_argument("--full", action="store_true", help="Show upstream's verbose report")
+
+    p = sub.add_parser("resume", help="Show the compact indexed-state block")
+    add_common(p)
+    p.add_argument("--seq", type=int)
+
+    p = sub.add_parser("purge", help="Delete indexed data")
+    add_common(p)
+    group = p.add_mutually_exclusive_group(required=True)
+    group.add_argument("--source")
+    group.add_argument("--session")
+    group.add_argument("--project-data", action="store_true")
+    p.add_argument("--yes", action="store_true", help="Required for session/project purge")
+
+    p = sub.add_parser("doctor", help="Check wrapper, package, Node, and MCP handshake")
+    add_common(p)
+
+    p = sub.add_parser("version", help="Show upstream context-mode version")
+    add_common(p)
+
+    args = parser.parse_args()
+    project = Path(args.project).expanduser().resolve()
+    max_bytes = None if args.max_bytes == 0 else args.max_bytes
+
+    try:
+        if args.command == "version":
+            result = subprocess.run(
+                ["node", str(PACKAGE_CLI), "--version"], check=True, capture_output=True, text=True, timeout=15
+            )
+            print(result.stdout.strip())
+            return 0
+
+        with ContextMode(project) as ctx:
+            if args.command == "doctor":
+                tools = ctx.rpc("tools/list", {}).get("result", {}).get("tools", [])
+                node = subprocess.run(["node", "--version"], check=True, capture_output=True, text=True).stdout.strip()
+                version = subprocess.run(
+                    ["node", str(PACKAGE_CLI), "--version"], check=True, capture_output=True, text=True
+                ).stdout.strip()
+                print(f"ctx doctor: PASS node={node} context-mode={version} tools={len(tools)}")
+                print(f"project={project}")
+                print(f"data={DATA_DIR}")
+                return 0
+
+            if args.command in {"execute", "shell"}:
+                language = "shell" if args.command == "shell" else args.language
+                code = args.code
+                if code is None and not getattr(args, "file", None):
+                    code = sys.stdin.read()
+                arguments: dict[str, object] = {"language": language}
+                if code is not None:
+                    arguments["code"] = code
+                if getattr(args, "file", None):
+                    arguments["file"] = args.file
+                if args.intent:
+                    arguments["intent"] = args.intent
+                if args.timeout_ms:
+                    arguments["timeoutMs"] = args.timeout_ms
+                text, is_error = ctx.call("ctx_execute", arguments)
+                code_exit = execute_exit_code(text, is_error)
+                output = cap_text(text, max_bytes)
+                if args.search_intent and args.intent and not is_error:
+                    search_text, search_error = ctx.call(
+                        "ctx_search", {"queries": [args.intent], "scope": "project"}
+                    )
+                    if not search_error and search_text.strip():
+                        raw_match = re.match(r"exit\s+-?\d+\s+·\s+(\d+)\s+B", text.strip())
+                        raw_bytes = int(raw_match.group(1)) if raw_match else 0
+                        if raw_bytes > 16_384:
+                            first_line = text.strip().splitlines()[0]
+                            output = f"{first_line}\n[raw output indexed; tail suppressed in favor of intent search]\n"
+                        output += "\n--- ctx search: intent ---\n" + cap_text(search_text, 4_000)
+                print(output, end="" if output.endswith("\n") else "\n")
+                return code_exit
+
+            if args.command == "batch":
+                text, is_error = ctx.call("ctx_batch", {"commands": args.commands, "queries": args.queries})
+                return print_result(text, is_error, max_bytes)
+
+            if args.command == "index":
+                target = args.target
+                if re.match(r"https?://", target):
+                    validate_public_url(target)
+                    arguments = {"url": target}
+                else:
+                    path = guard_index_path(Path(target), args.allow_sensitive)
+                    if not path.is_file():
+                        raise ValueError(f"file does not exist: {path}")
+                    try:
+                        arguments = {"path": str(path.relative_to(project))}
+                    except ValueError:
+                        arguments = {"path": str(path)}
+                if args.source:
+                    arguments["source"] = args.source
+                text, is_error = ctx.call("ctx_index", arguments)
+                return print_result(text, is_error, max_bytes)
+
+            if args.command == "index-content":
+                content = sys.stdin.read()
+                if not content:
+                    raise ValueError("stdin content is empty")
+                text, is_error = ctx.call("ctx_index", {"content": content, "source": args.source})
+                return print_result(text, is_error, max_bytes)
+
+            if args.command == "search":
+                arguments: dict[str, object] = {"queries": args.queries, "scope": args.scope}
+                if args.source:
+                    arguments["source"] = args.source
+                if args.offset is not None:
+                    arguments["offset"] = args.offset
+                if args.sort:
+                    arguments["sort"] = args.sort
+                text, is_error = ctx.call("ctx_search", arguments)
+                return print_result(text, is_error, max_bytes)
+
+            if args.command == "stats":
+                text, is_error = ctx.call("ctx_stats", {})
+                if not args.full:
+                    lines = [line.strip() for line in text.splitlines() if line.strip()]
+                    compact = lines[:1]
+                    compact += [line for line in lines if "became" in line and "kept out" in line][:1]
+                    text = "\n".join(compact) + ("\n" if compact else "")
+                return print_result(text, is_error, max_bytes)
+
+            if args.command == "resume":
+                arguments = {} if args.seq is None else {"seq": args.seq}
+                text, is_error = ctx.call("ctx_resume", arguments)
+                return print_result(text, is_error, max_bytes)
+
+            if args.command == "purge":
+                if (args.session or args.project_data) and not args.yes:
+                    raise ValueError("session/project purge requires --yes")
+                arguments = {}
+                if args.source:
+                    arguments["source"] = args.source
+                elif args.session:
+                    arguments["session"] = args.session
+                else:
+                    arguments["project"] = True
+                text, is_error = ctx.call("ctx_purge", arguments)
+                return print_result(text, is_error, max_bytes)
+    except Exception as exc:
+        print(f"ctx: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

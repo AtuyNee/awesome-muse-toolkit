@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""Muse internet-reach router: public routes first, no cookie extraction.
+
+Inspired by Agent-Reach's ordered-backend idea, but adapted to Muse:
+official connectors/browser/search stay primary where they exist; this CLI
+covers deterministic public gaps (GitHub, V2EX, Bilibili, YouTube subtitles,
+RSS, public web via Lightpanda) and explicitly parks login-only channels.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+BIN = Path(__file__).resolve().parent
+UA = "Muse-internet-reach/1.0"
+PARKED = {
+    "twitter": "Use social.search/browser.search for public posts; site search/thread replies need a dedicated burner login decision.",
+    "reddit": "Use social.search/browser.search/browser.open for public posts; site search/comments may need a dedicated burner login decision.",
+    "xiaohongshu": "Public discovery only via browser; notes/comments need a dedicated burner login decision.",
+    "linkedin": "Use browser/search for public jobs; site search needs a dedicated burner login decision.",
+    "boss": "Use browser/search for public job pages; site search needs a dedicated burner login decision.",
+    "xueqiu": "Community/hot data needs a browser session; use finance/search routes for quotes first.",
+    "facebook": "Use the Facebook connector first; do not copy browser cookies.",
+    "instagram": "Use the Instagram connector first; do not copy browser cookies.",
+    "xiaoyuzhou": "Use Gladia transcription after obtaining audio through an authorized route; no Groq key is configured here.",
+}
+CHANNELS = {
+    "github": ["search", "read"],
+    "v2ex": ["hot", "node", "read", "user"],
+    "bilibili": ["hot", "search", "read"],
+    "youtube": ["search", "read", "subtitle"],
+    "rss": ["read"],
+    "web": ["read"],
+    **{name: ["parked"] for name in PARKED},
+}
+
+
+def emit(payload, max_bytes=16000):
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    data = text.encode()
+    if max_bytes and len(data) > max_bytes:
+        text = data[:max_bytes].decode(errors="ignore") + "\n...[truncated; use --full or --index where supported]"
+    print(text)
+
+
+def http_bytes(url, timeout=30, headers=None):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read(), resp.headers.get_content_type()
+
+
+def http_json(url, timeout=30, headers=None):
+    raw, _ = http_bytes(url, timeout, {"Accept": "application/json", **(headers or {})})
+    return json.loads(raw.decode(errors="replace"))
+
+
+def run(cmd, timeout=90):
+    started = time.time()
+    proc = subprocess.run(cmd, text=True, capture_output=True, timeout=timeout)
+    return proc, round(time.time() - started, 3)
+
+
+def tool_version(name, args):
+    path = BIN / name
+    exe = str(path) if path.exists() else shutil.which(name)
+    if not exe:
+        return {"available": False}
+    try:
+        proc, _ = run([exe, *args], timeout=15)
+        out = (proc.stdout or proc.stderr).strip().splitlines()
+        return {"available": proc.returncode == 0, "version": out[0][:120] if out else ""}
+    except Exception as exc:
+        return {"available": False, "error": type(exc).__name__}
+
+
+def doctor():
+    return {
+        "ok": True,
+        "policy": "public_first; official Muse connectors/browser first; no cookie copying; login channels parked",
+        "tools": {
+            "yt-dlp": tool_version("yt-dlp", ["--no-update", "--version"]),
+            "lightpanda": tool_version("lightpanda", ["version"]),
+            "ctx": tool_version("ctx", ["version"]),
+            "gh": tool_version("gh", ["--version"]),
+        },
+        "channels": CHANNELS,
+        "parked": PARKED,
+    }
+
+
+def github_search(query, limit, timeout):
+    q = urllib.parse.quote(query)
+    data = http_json(f"https://api.github.com/search/repositories?q={q}&per_page={limit}", timeout)
+    return {"ok": True, "channel": "github", "action": "search", "total": data.get("total_count"),
+            "items": [{"full_name": x.get("full_name"), "url": x.get("html_url"),
+                       "description": x.get("description"), "stars": x.get("stargazers_count"),
+                       "language": x.get("language"), "updated_at": x.get("updated_at")}
+                      for x in data.get("items", [])]}
+
+
+def github_read(target, timeout):
+    m = re.search(r"github\.com/([^/]+)/([^/#?]+)(?:/(issues|pull)/(\d+))?", target)
+    if m:
+        owner, repo, kind, number = m.group(1), m.group(2).removesuffix(".git"), m.group(3), m.group(4)
+    elif re.fullmatch(r"[^/\s]+/[^/\s]+", target):
+        owner, repo, kind, number = *target.split("/", 1), None, None
+    else:
+        raise ValueError("target must be owner/repo or a GitHub repo/issue/PR URL")
+    if number:
+        endpoint = "issues" if kind == "issues" else "pulls"
+        data = http_json(f"https://api.github.com/repos/{owner}/{repo}/{endpoint}/{number}", timeout)
+        return {"ok": True, "channel": "github", "action": "read",
+                "item": {k: data.get(k) for k in ("title", "state", "html_url", "created_at", "updated_at", "comments")},
+                "body": (data.get("body") or "")[:12000]}
+    data = http_json(f"https://api.github.com/repos/{owner}/{repo}", timeout)
+    readme = ""
+    try:
+        raw, _ = http_bytes(f"https://api.github.com/repos/{owner}/{repo}/readme", timeout,
+                            {"Accept": "application/vnd.github.raw+json"})
+        readme = raw.decode(errors="replace")[:12000]
+    except Exception:
+        pass
+    return {"ok": True, "channel": "github", "action": "read",
+            "item": {k: data.get(k) for k in ("full_name", "html_url", "description", "stargazers_count",
+                                               "forks_count", "open_issues_count", "language", "license",
+                                               "default_branch", "updated_at")},
+            "readme": readme}
+
+
+def v2ex(action, arg, limit, timeout):
+    base = "https://www.v2ex.com/api"
+    if action == "hot":
+        data = http_json(f"{base}/topics/hot.json", timeout)
+    elif action == "node":
+        data = http_json(f"{base}/topics/show.json?node_name={urllib.parse.quote(arg)}&page=1", timeout)
+    elif action == "user":
+        data = http_json(f"{base}/members/show.json?username={urllib.parse.quote(arg)}", timeout)
+        return {"ok": True, "channel": "v2ex", "action": action, "item": data}
+    elif action == "read":
+        topic_id = re.search(r"(\d+)", arg).group(1)
+        topics = http_json(f"{base}/topics/show.json?id={topic_id}", timeout)
+        replies = http_json(f"{base}/replies/show.json?topic_id={topic_id}&page=1", timeout)
+        topic = topics[0] if topics else {}
+        return {"ok": True, "channel": "v2ex", "action": action,
+                "item": {k: topic.get(k) for k in ("id", "title", "url", "content", "replies", "created")},
+                "replies_returned": len(replies),
+                "replies": [{"member": r.get("member", {}).get("username"), "content": r.get("content"),
+                             "created": r.get("created")} for r in replies[:limit]]}
+    items = []
+    for x in data[:limit]:
+        items.append({"id": x.get("id"), "title": x.get("title"), "url": x.get("url"),
+                      "node": x.get("node", {}).get("name"), "member": x.get("member", {}).get("username"),
+                      "replies": x.get("replies"), "created": x.get("created")})
+    return {"ok": True, "channel": "v2ex", "action": action, "items": items}
+
+
+def bilibili(action, arg, limit, timeout):
+    headers = {"Referer": "https://www.bilibili.com/"}
+    if action == "hot":
+        data = http_json(f"https://api.bilibili.com/x/web-interface/popular?ps={limit}&pn=1", timeout, headers)
+        rows = data.get("data", {}).get("list", [])
+    elif action == "search":
+        q = urllib.parse.quote(arg)
+        data = http_json(f"https://api.bilibili.com/x/web-interface/search/all/v2?keyword={q}&page=1", timeout, headers)
+        rows = []
+        for group in data.get("data", {}).get("result", []):
+            if group.get("result_type") == "video":
+                rows = group.get("data", [])
+                break
+    elif action == "read":
+        bvid = re.search(r"BV[0-9A-Za-z]+", arg)
+        if not bvid:
+            raise ValueError("target must contain a BV id")
+        data = http_json(f"https://api.bilibili.com/x/web-interface/view?bvid={bvid.group(0)}", timeout, headers)
+        x = data.get("data", {})
+        return {"ok": data.get("code") == 0, "channel": "bilibili", "action": action,
+                "item": {"bvid": x.get("bvid"), "title": x.get("title"), "desc": x.get("desc"),
+                         "owner": x.get("owner", {}).get("name"), "duration": x.get("duration"),
+                         "stat": x.get("stat"), "url": f"https://www.bilibili.com/video/{x.get('bvid')}"}}
+    items = []
+    for x in rows[:limit]:
+        title = re.sub(r"<[^>]+>", "", x.get("title", ""))
+        items.append({"bvid": x.get("bvid"), "title": html.unescape(title),
+                      "author": x.get("author") or x.get("owner", {}).get("name"),
+                      "duration": x.get("duration"), "play": x.get("play") or x.get("stat", {}).get("view"),
+                      "url": f"https://www.bilibili.com/video/{x.get('bvid')}"})
+    return {"ok": True, "channel": "bilibili", "action": action, "items": items}
+
+
+def yt_cmd(extra):
+    exe = BIN / "yt-dlp"
+    return [str(exe if exe.exists() else shutil.which("yt-dlp") or "yt-dlp"),
+            "--no-update", "--compat-options", "no-certifi", *extra]
+
+
+def youtube(action, arg, limit, timeout, lang):
+    if action == "search":
+        proc, elapsed = run(yt_cmd(["--flat-playlist", "--dump-single-json", f"ytsearch{limit}:{arg}"]), timeout)
+        data = json.loads(proc.stdout)
+        return {"ok": proc.returncode == 0, "channel": "youtube", "action": action, "elapsed_s": elapsed,
+                "items": [{"id": x.get("id"), "title": x.get("title"), "channel": x.get("channel"),
+                           "duration": x.get("duration"), "url": x.get("url") or x.get("webpage_url")}
+                          for x in data.get("entries", []) if x]}
+    url = arg if arg.startswith("http") else f"https://www.youtube.com/watch?v={arg}"
+    if action == "read":
+        proc, elapsed = run(yt_cmd(["--skip-download", "--dump-single-json", url]), timeout)
+        data = json.loads(proc.stdout)
+        return {"ok": proc.returncode == 0, "channel": "youtube", "action": action, "elapsed_s": elapsed,
+                "item": {k: data.get(k) for k in ("id", "title", "channel", "upload_date", "duration",
+                                                   "view_count", "like_count", "webpage_url", "description")}}
+    if action == "subtitle":
+        with tempfile.TemporaryDirectory(prefix="reach-sub-") as tmp:
+            proc, elapsed = run(yt_cmd(["--skip-download", "--ignore-errors", "--write-subs", "--write-auto-subs",
+                                        "--sub-langs", lang, "--sub-format", "vtt",
+                                        "-o", f"{tmp}/sub.%(ext)s", url]), timeout)
+            files = sorted(Path(tmp).glob("sub*.vtt"), key=lambda p: (".en-orig." not in p.name, p.name))
+            if not files:
+                return {"ok": False, "channel": "youtube", "action": action, "elapsed_s": elapsed,
+                        "error": "no subtitle track returned", "stderr_tail": proc.stderr[-500:]}
+            raw = files[0].read_text(errors="replace")
+            lines = []
+            for line in raw.splitlines():
+                line = re.sub(r"<[^>]+>", "", line).strip()
+                if not line or line == "WEBVTT" or "-->" in line or line.isdigit():
+                    continue
+                line = html.unescape(line)
+                if not lines or lines[-1] != line:
+                    lines.append(line)
+            text = "\n".join(lines)
+            return {"ok": True, "channel": "youtube", "action": action, "elapsed_s": elapsed,
+                    "subtitle_file": files[0].name, "raw_bytes": len(raw.encode()),
+                    "text_bytes": len(text.encode()), "text": text}
+    raise ValueError(action)
+
+
+def rss_read(url, limit, timeout):
+    raw, _ = http_bytes(url, timeout)
+    root = ET.fromstring(raw)
+    items = []
+    for item in root.findall(".//item")[:limit]:
+        def text(tag):
+            node = item.find(tag)
+            return (node.text or "").strip() if node is not None and node.text else ""
+        items.append({"title": text("title"), "link": text("link"), "pubDate": text("pubDate"),
+                      "description": re.sub(r"<[^>]+>", "", text("description"))[:500]})
+    if not items:  # Atom
+        ns = {"a": "http://www.w3.org/2005/Atom"}
+        for entry in root.findall(".//a:entry", ns)[:limit]:
+            title = entry.findtext("a:title", default="", namespaces=ns)
+            link = entry.find("a:link", ns)
+            items.append({"title": title, "link": link.get("href") if link is not None else "",
+                          "updated": entry.findtext("a:updated", default="", namespaces=ns)})
+    return {"ok": True, "channel": "rss", "action": "read", "items": items}
+
+
+def web_read(url, timeout, max_bytes):
+    cap = max(500, (max_bytes or 16000) - 700)
+    proc, elapsed = run([str(BIN / "lp-fetch"), "--max-bytes", str(cap), url], timeout)
+    return {"ok": proc.returncode == 0, "channel": "web", "action": "read", "elapsed_s": elapsed,
+            "url": url, "markdown": proc.stdout, "stderr": proc.stderr.strip()}
+
+
+def route_read(url, args):
+    host = urllib.parse.urlparse(url).netloc.lower()
+    if "github.com" in host:
+        return github_read(url, args.timeout)
+    if "v2ex.com" in host:
+        return v2ex("read", url, args.limit, args.timeout)
+    if "bilibili.com" in host or "b23.tv" in host:
+        return bilibili("read", url, args.limit, args.timeout)
+    if "youtube.com" in host or "youtu.be" in host:
+        return youtube("read", url, args.limit, args.timeout, args.lang)
+    for name in PARKED:
+        if name in host or (name == "twitter" and host.endswith("x.com")):
+            return {"ok": False, "channel": name, "status": "parked", "hint": PARKED[name], "url": url}
+    return web_read(url, args.timeout, args.max_bytes)
+
+
+def maybe_index(payload, args):
+    if not args.index:
+        return payload
+    text = payload.get("text") or payload.get("markdown") or json.dumps(payload, ensure_ascii=False)
+    source = args.source or f"reach-{payload.get('channel', 'web')}-{int(time.time())}"
+    proc = subprocess.run([str(BIN / "ctx"), "index-content", "--project", args.project,
+                           "--source", source], input=text, text=True, capture_output=True, timeout=60)
+    payload = {k: v for k, v in payload.items() if k not in ("text", "markdown")}
+    payload["indexed"] = {"source": source, "bytes": len(text.encode()), "ok": proc.returncode == 0,
+                          "message": (proc.stdout or proc.stderr).strip()[:300]}
+    return payload
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Muse public-first internet reach router")
+    parser.add_argument("--limit", type=int, default=5)
+    parser.add_argument("--timeout", type=float, default=60)
+    parser.add_argument("--max-bytes", type=int, default=16000)
+    parser.add_argument("--full", action="store_true")
+    parser.add_argument("--index", action="store_true")
+    parser.add_argument("--source")
+    parser.add_argument("--project", default=os.getcwd())
+    parser.add_argument("--lang", default="en-orig,en,id,zh-Hans,zh")
+    parser.add_argument("parts", nargs="*")
+    args = parser.parse_args()
+    if args.full:
+        args.max_bytes = 0
+    if not args.parts or args.parts[0] in ("doctor", "channels"):
+        emit(doctor() if not args.parts or args.parts[0] == "doctor" else {"channels": CHANNELS, "parked": PARKED},
+             args.max_bytes)
+        return
+    try:
+        if args.parts[0] == "read":
+            payload = route_read(args.parts[1], args)
+        elif len(args.parts) >= 2 and args.parts[0] in PARKED:
+            payload = {"ok": False, "channel": args.parts[0], "status": "parked", "hint": PARKED[args.parts[0]]}
+        elif args.parts[:2] == ["github", "search"]:
+            payload = github_search(" ".join(args.parts[2:]), args.limit, args.timeout)
+        elif args.parts[:2] == ["github", "read"]:
+            payload = github_read(args.parts[2], args.timeout)
+        elif args.parts[0] == "v2ex":
+            payload = v2ex(args.parts[1], args.parts[2] if len(args.parts) > 2 else "", args.limit, args.timeout)
+        elif args.parts[0] == "bilibili":
+            payload = bilibili(args.parts[1], " ".join(args.parts[2:]), args.limit, args.timeout)
+        elif args.parts[0] == "youtube":
+            payload = youtube(args.parts[1], " ".join(args.parts[2:]), args.limit, args.timeout, args.lang)
+        elif args.parts[:2] == ["rss", "read"]:
+            payload = rss_read(args.parts[2], args.limit, args.timeout)
+        elif args.parts[:2] == ["web", "read"]:
+            payload = web_read(args.parts[2], args.timeout, args.max_bytes)
+        else:
+            parser.error("unknown channel/action; run reach doctor")
+        payload = maybe_index(payload, args)
+        if args.max_bytes and isinstance(payload.get("text"), str):
+            budget = max(300, args.max_bytes - 700)
+            if len(payload["text"].encode()) > budget:
+                payload["text"] = payload["text"].encode()[:budget].decode(errors="ignore") + "\n...[truncated]"
+                payload["truncated"] = True
+        emit(payload, args.max_bytes)
+    except Exception as exc:
+        emit({"ok": False, "error": type(exc).__name__, "message": str(exc)[:500]}, args.max_bytes)
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,8 @@
+name: "context_budget"
+title: "Keep large output out of context"
+description: "Use ctx/context-mode and Lightpanda to aggregate, index, search, and fetch large or noisy data without flooding Muse's context, while preserving exact verification and fallback routes."
+category: "Work and knowledge"
+include_in_prompt: true
+skill_improvement:
+  managed: true
+  status: active
