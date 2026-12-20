@@ -125,6 +125,21 @@ Notes:
 Local measurements and test notes are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 They are evidence from one Muse VM on 2026-12-19, not universal claims.
 
+## Maintenance rule
+
+This index is maintained with the toolkit itself. When a managed Muse skill,
+wrapper, installer entry, or upstream tool is added, changed, or removed, the
+same work updates `toolkit.json`, this README, and `CREDITS.md`, then runs:
+
+```bash
+tools/sync-from-muse.py
+python -m unittest discover -s tests -v
+```
+
+After the secret/private-data audit passes, the change is committed, pushed,
+and CI is verified. Private/account-specific resources, system skills, secret
+material, browser state, and upstream binaries do not belong in this index.
+
 ## Credits and licenses
 
 Original skills, wrappers, installer glue, and documentation in this

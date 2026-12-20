@@ -2,6 +2,10 @@
 
 Contributions should keep the toolkit lighter, not heavier.
 
+When adding, changing, or removing a managed skill/tool, update
+`toolkit.json`, `README.md`, and `CREDITS.md` in the same change, run
+`tools/sync-from-muse.py`, run the tests, and verify CI after pushing.
+
 - Credit the original project for every adapted idea or tool.
 - State what was borrowed, what changed, and what was deliberately not adopted.
 - Do not vendor upstream binaries or source trees without a license review.
