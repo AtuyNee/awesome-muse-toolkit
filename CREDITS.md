@@ -84,6 +84,18 @@ studied and adapted.
 | context-mode | https://github.com/mksglu/context-mode | 2.2.22 | Elastic-2.0 |
 | yt-dlp | https://github.com/yt-dlp/yt-dlp | 2026.12.12 | Unlicense |
 
+## Related original Muse projects
+
+### live-executor
+
+- Project: https://github.com/AtuyNee/live-executor
+- Author: AtuyNee
+- License: MIT
+- Relationship: a separate Muse optimization project linked from this index;
+  its source is not vendored here. It provides a deterministic local live
+  executor with latest-frame perception, playbooks, adapters, and escalation
+  to Muse for unknown states.
+
 ## Evaluated but not adopted
 
 ### caveman

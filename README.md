@@ -17,6 +17,7 @@ packages are **not** vendored here.
 - [Skills](#skills)
 - [Muse wrappers](#muse-wrappers)
 - [Upstream CLI tools](#upstream-cli-tools)
+- [Related Muse projects](#related-muse-projects)
 - [Evaluated but not adopted as-is](#evaluated-but-not-adopted-as-is)
 - [Install](#install)
 - [Design principles](#design-principles)
@@ -61,6 +62,12 @@ does not bundle their binaries in this repository.
 | [Lightpanda](https://github.com/lightpanda-io/browser) | 1.0.10 | Complementary headless browser for public JS pages | AGPL-3.0 |
 | [context-mode](https://github.com/mksglu/context-mode) | 2.2.22 | Local MCP engine for large-output indexing/search | Elastic-2.0 |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | 2026.12.12 | Public video metadata, search, and subtitles | Unlicense |
+
+## Related Muse projects
+
+| Project | What it does | Credit / license |
+|---|---|---|
+| [live-executor](https://github.com/AtuyNee/live-executor) | Deterministic local live executor for Muse: latest-frame perception, validated playbooks, browser/Android/CLI adapters, reflex navigation, and escalation to Muse when a state is unknown. Kept as a separate repository; not vendored here. | AtuyNee, MIT |
 
 ## Evaluated but not adopted as-is
 
