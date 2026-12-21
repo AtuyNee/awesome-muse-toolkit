@@ -45,6 +45,7 @@ upstream projects credited beside them.
 | [`reach`](tools/bin/reach) | Public-first structured router for GitHub, V2EX, Bilibili, YouTube search/metadata/subtitles, RSS, and web. Login-only channels are explicitly parked. | [Agent-Reach](https://github.com/Panniantong/Agent-Reach), [yt-dlp](https://github.com/yt-dlp/yt-dlp) |
 | [`skill-inventory`](tools/bin/skill-inventory) | Read-only Muse skill inventory with `SKILL.md` + `skill.yaml` awareness, health flags, and overlap candidates. | [muse-skill-manager](https://github.com/zhenbai123/muse-skill-manager) |
 | [`method-registry`](tools/bin/method-registry) | JSONL registry for verified methods, evidence, limits, reuse, improvements, and skill-promotion candidates. | [muse-active-learning](https://github.com/shuo4476-ship-it/muse-active-learning) |
+| [`qre`](tools/bin/qre) | Quick reverse-engineer search: parallel GitHub API angles, dedupe, score by stars/recency/license, 6-hour cache; finds candidate repositories/maps fast without scraping. | Original Muse tool; GitHub REST API |
 | [`install-cli-tools.py`](tools/install-cli-tools.py) | Installs/updates the upstream CLI tools below into `~/workspace/tools`, verifies published digests/integrity where available, and records provenance. | See upstream table |
 
 ## Upstream CLI tools
@@ -90,7 +91,7 @@ cd awesome-muse-toolkit
 mkdir -p ~/workspace/custom-skills ~/workspace/tools/bin ~/workspace/methods
 cp -R skills/context_budget skills/internet_reach skills/skill_inventory skills/active_learning \
   ~/workspace/custom-skills/
-cp tools/bin/ctx tools/bin/lp-fetch tools/bin/reach tools/bin/skill-inventory tools/bin/method-registry \
+cp tools/bin/ctx tools/bin/lp-fetch tools/bin/reach tools/bin/skill-inventory tools/bin/method-registry tools/bin/qre \
   ~/workspace/tools/bin/
 cp tools/install-cli-tools.py ~/workspace/tools/
 chmod +x ~/workspace/tools/bin/* ~/workspace/tools/install-cli-tools.py
@@ -109,6 +110,8 @@ Notes:
 - `lp-fetch` expects the Lightpanda binary beside it in
   `~/workspace/tools/bin`.
 - `reach` uses `yt-dlp`, `lp-fetch`, and `ctx` from the same bin directory.
+- `qre` is API-first for repository discovery; use `lp-fetch` for public
+  JavaScript pages without an API.
 - `method-registry` stores data in `~/workspace/methods/registry.jsonl`.
   See [`examples/method-registry.jsonl`](examples/method-registry.jsonl).
 

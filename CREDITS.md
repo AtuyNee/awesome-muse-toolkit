@@ -105,3 +105,12 @@ studied and adapted.
 - Decision: not installed. Concise answers and read-less output handling are
   useful principles and overlap with `context_budget`, but the full proxy,
   model-routing, and hosted components do not fit Muse's runtime.
+
+
+### qre
+
+- Project: original Muse tool in this repository (`tools/bin/qre`)
+- License: MIT (repository license)
+- Borrowed: no upstream code; uses the public GitHub REST search API.
+- Adapted: parallel search angles, dedupe, scoring by stars/recency/license,
+  and a 6-hour local cache for fast candidate-repository discovery.

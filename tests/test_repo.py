@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ["context_budget", "internet_reach", "skill_inventory", "active_learning"]
-WRAPPERS = ["ctx", "lp-fetch", "reach", "skill-inventory", "method-registry"]
+WRAPPERS = ["ctx", "lp-fetch", "reach", "skill-inventory", "method-registry", "qre"]
 CREDITED = [
     "mksglu/context-mode",
     "lightpanda-io/browser",
