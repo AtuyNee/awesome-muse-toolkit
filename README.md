@@ -1,3 +1,5 @@
+**English** | [Bahasa Indonesia](README.id.md)
+
 # Awesome Muse Toolkit
 
 [![CI](https://github.com/AtuyNee/awesome-muse-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/AtuyNee/awesome-muse-toolkit/actions/workflows/ci.yml)
@@ -31,6 +33,7 @@ packages are **not** vendored here.
 | [`context_budget`](skills/context_budget/) | Keeps large tool/page output out of context with aggregation, local FTS5 indexing, capped slices, and a complementary public-page browser route. | [context-mode](https://github.com/mksglu/context-mode), [Lightpanda](https://github.com/lightpanda-io/browser) |
 | [`internet_reach`](skills/internet_reach/) | Routes public GitHub, V2EX, Bilibili, YouTube, RSS, and web reading through deterministic tools while keeping official connectors/browser/social search primary and login channels parked. | [Agent-Reach](https://github.com/Panniantong/Agent-Reach) |
 | [`skill_inventory`](skills/skill_inventory/) | Read-only inventory and health audit for Muse system/custom skills, overlap candidates, context size, and honest unknown usage. | [muse-skill-manager](https://github.com/zhenbai123/muse-skill-manager) |
+| [`retro_web1_anime_ux`](skills/retro_web1_anime_ux/) | Designs Web 1.0 anime community interfaces (VNDB, nyaa, 4chan, Discuz forums, moe-desktop): flat border play, page margins, no emboss, stable colors, moe essence, high-value UX. | Original, written for the maintainer's catch-all inbox redesign |
 | [`active_learning`](skills/active_learning/) | Checks memory/methods/skills/connectors first, researches reliable sources, tests in isolation, records verified methods, and promotes stable workflows to skills. | [muse-active-learning](https://github.com/shuo4476-ship-it/muse-active-learning) |
 
 ## Muse wrappers
@@ -89,7 +92,7 @@ git clone https://github.com/AtuyNee/awesome-muse-toolkit.git
 cd awesome-muse-toolkit
 
 mkdir -p ~/workspace/custom-skills ~/workspace/tools/bin ~/workspace/methods
-cp -R skills/context_budget skills/internet_reach skills/skill_inventory skills/active_learning \
+cp -R skills/context_budget skills/internet_reach skills/skill_inventory skills/active_learning skills/retro_web1_anime_ux \
   ~/workspace/custom-skills/
 cp tools/bin/ctx tools/bin/lp-fetch tools/bin/reach tools/bin/skill-inventory tools/bin/method-registry tools/bin/qre \
   ~/workspace/tools/bin/

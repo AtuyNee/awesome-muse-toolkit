@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ["context_budget", "internet_reach", "skill_inventory", "active_learning"]
+SKILLS = ["context_budget", "internet_reach", "skill_inventory", "active_learning", "retro_web1_anime_ux"]
 WRAPPERS = ["ctx", "lp-fetch", "reach", "skill-inventory", "method-registry", "qre"]
 CREDITED = [
     "mksglu/context-mode",

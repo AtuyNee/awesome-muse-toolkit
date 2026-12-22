@@ -1,1 +1,26 @@
-{"installer": "install-cli-tools.py", "related_projects": [{"author": "AtuyNee", "license": "MIT", "name": "live-executor", "url": "https://github.com/AtuyNee/live-executor"}], "skills": ["context_budget", "internet_reach", "skill_inventory", "active_learning"], "wrappers": ["ctx", "lp-fetch", "reach", "skill-inventory", "method-registry", "qre"]}
+{
+  "installer": "install-cli-tools.py",
+  "related_projects": [
+    {
+      "author": "AtuyNee",
+      "license": "MIT",
+      "name": "live-executor",
+      "url": "https://github.com/AtuyNee/live-executor"
+    }
+  ],
+  "skills": [
+    "context_budget",
+    "internet_reach",
+    "skill_inventory",
+    "active_learning",
+    "retro_web1_anime_ux"
+  ],
+  "wrappers": [
+    "ctx",
+    "lp-fetch",
+    "reach",
+    "skill-inventory",
+    "method-registry",
+    "qre"
+  ]
+}
