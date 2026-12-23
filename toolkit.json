@@ -13,7 +13,8 @@
     "internet_reach",
     "skill_inventory",
     "active_learning",
-    "retro_web1_anime_ux"
+    "retro_web1_anime_ux",
+    "phone_app_operation"
   ],
   "wrappers": [
     "ctx",

@@ -1,0 +1,8 @@
+name: "phone_app_operation"
+title: "Operate apps on the user's phone"
+description: "Navigate and test apps or cloud games on the user's phone through ADB or a stream, handling ads and redirects safely and reporting only the stage actually reached."
+category: "Work and knowledge"
+include_in_prompt: true
+skill_improvement:
+  managed: true
+  status: active

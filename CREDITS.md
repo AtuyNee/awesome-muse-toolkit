@@ -71,6 +71,16 @@ studied and adapted.
   as JSONL. Promotion counts are signals, not rigid rules, and isolated reading
   or testing does not require a fresh approval popup for every small method.
 
+### phone_app_operation
+
+- Project: original Muse skill in this repository
+  (`skills/phone_app_operation/`)
+- License: MIT (repository license)
+- Borrowed: no upstream code or text; written from supervised phone and
+  cloud-game testing experience, covering agreed test bounds, fresh-frame
+  verification before coordinate taps, safe ad/redirect handling, and honest
+  per-stage reporting.
+
 ## Upstream CLI tools installed by the installer
 
 | Tool | Project | Tested version | License |

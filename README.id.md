@@ -34,7 +34,8 @@ upstream **tidak** disertakan di sini.
 | [`internet_reach`](skills/internet_reach/) | Mengarahkan pembacaan publik GitHub, V2EX, Bilibili, YouTube, RSS, dan web lewat alat deterministik, sambil menjaga konektor resmi/browser/pencarian sosial sebagai jalur utama dan channel login tetap diparkir. | [Agent-Reach](https://github.com/Panniantong/Agent-Reach) |
 | [`skill_inventory`](skills/skill_inventory/) | Inventaris dan audit kesehatan read-only untuk skill sistem/custom Muse, kandidat tumpang tindih, ukuran konteks, dan pemakaian tak diketahui yang dilaporkan apa adanya. | [muse-skill-manager](https://github.com/zhenbai123/muse-skill-manager) |
 | [`retro_web1_anime_ux`](skills/retro_web1_anime_ux/) | Merancang antarmuka komunitas anime Web 1.0 (VNDB, nyaa, 4chan, forum Discuz, moe-desktop): border play datar, margin halaman, tanpa emboss, warna stabil, esensi moe, UX bernilai tinggi. | Orisinal, ditulis untuk redesign inbox catch-all pengelola |
-| [`active_learning`](skills/active_learning/) | Memeriksa memori/metode/skill/konektor lebih dulu, meneliti sumber tepercaya, menguji secara terpisah, mencatat metode terverifikasi, dan mempromosikan alur kerja yang stabil menjadi skill. | [muse-active-learning](https://github.com/shuo4476-ship-it/muse-active-learning) |
+| [`active_learning`](skills/active_learning/) | Menginventarisasi resource yang sudah dimiliki pengguna sebelum mengusulkan tempat sesuatu berjalan, memeriksa memori/metode/skill/konektor lebih dulu, meneliti sumber tepercaya, menguji secara terpisah, mencatat metode terverifikasi, dan mempromosikan alur kerja yang stabil menjadi skill. | [muse-active-learning](https://github.com/shuo4476-ship-it/muse-active-learning) |
+| [`phone_app_operation`](skills/phone_app_operation/) | Menavigasi dan menguji aplikasi atau game cloud di HP pengguna lewat ADB atau stream: batas tes disepakati dulu, cek aplikasi teratas dan frame segar sebelum tap koordinat, penanganan iklan/redirect yang aman, dan pelaporan hanya tahap yang benar-benar tercapai. | Orisinal, ditulis dari pengalaman tes HP dan game cloud terawasi |
 
 ## Wrapper Muse
 
@@ -92,7 +93,7 @@ git clone https://github.com/AtuyNee/awesome-muse-toolkit.git
 cd awesome-muse-toolkit
 
 mkdir -p ~/workspace/custom-skills ~/workspace/tools/bin ~/workspace/methods
-cp -R skills/context_budget skills/internet_reach skills/skill_inventory skills/active_learning skills/retro_web1_anime_ux \
+cp -R skills/context_budget skills/internet_reach skills/skill_inventory skills/active_learning skills/retro_web1_anime_ux skills/phone_app_operation \
   ~/workspace/custom-skills/
 cp tools/bin/ctx tools/bin/lp-fetch tools/bin/reach tools/bin/skill-inventory tools/bin/method-registry tools/bin/qre \
   ~/workspace/tools/bin/

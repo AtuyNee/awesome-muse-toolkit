@@ -1,5 +1,11 @@
 # Learn and retain verified methods
 
+## Before proposing where something runs
+
+- Inventory what the user already has before recommending a host, architecture, or new service. Check memory and the resource records for existing servers, hosting panels, domains, machines, quotas, and accounts, including unglamorous always-on hosting with small disk and bandwidth.
+
+- Fit the design to those recorded limits or say plainly why an existing resource cannot serve. Small bandwidth or disk can still host the control plane while bytes, storage, or heavy work live elsewhere, so split the roles before rejecting a limited host. A proposal that routes around a resource the user already owns, without naming it, reads as forgetting their setup and costs trust even when the design is sound.
+
 ## When stuck
 
 - Start shell work that needs the registry with `export PATH="$HOME/workspace/tools/bin:$PATH"`.
