@@ -6,6 +6,10 @@
 
 - Fit the design to those recorded limits or say plainly why an existing resource cannot serve. Small bandwidth or disk can still host the control plane while bytes, storage, or heavy work live elsewhere, so split the roles before rejecting a limited host. A proposal that routes around a resource the user already owns, without naming it, reads as forgetting their setup and costs trust even when the design is sound.
 
+- Inventory the access route with the resource. Recorded IP blocks, bot walls, required proxy or local browser routes, and session expiry decide whether a plan can run at all, so check them before delegating a browser task or proposing a deploy path, and do not send the ordinary cloud browser somewhere the record already says it is refused.
+
+- Verify that the credential delivery you plan works on the route that can actually reach the service. A saved login that only fills the cloud browser is a dead end when that browser is blocked and the working route is a local browser, and the mismatch pressures the user to paste secrets in chat. Name the mismatch and settle a working route before asking the user to save or use a login.
+
 ## When stuck
 
 - Start shell work that needs the registry with `export PATH="$HOME/workspace/tools/bin:$PATH"`.
@@ -18,13 +22,17 @@
 
 - Evaluate source provenance, license, maintenance, permissions, cost, data flow, and fit with Muse's existing tools. Prefer adapting a concept into Muse's environment over installing a whole foreign system.
 
-## Test without friction
+## Carry out and verify
 
 - Reading, static inspection, and isolated tests with pinned versions, temporary homes, no login/cookie copying, and no system mutation may proceed within the user's existing authorization.
 
 - Ask before permanent installation, account/login/session use, payment/trial, secret handling, global configuration changes, or destructive cleanup. Do not ask again for a decision already made.
 
-- Verify the result against the user's actual scope. Report observed failures, timing, and limits plainly. A blocked route is not proof that the task is impossible.
+- Carry agreed execution through yourself. When the user has agreed Muse handles a setup or deploy, do the steps and ask only for the step only the user can do, such as an approval, passkey, secret entry, or consequential choice. Guide that single step click by click when they choose that route, then resume the rest yourself instead of returning the whole checklist for them to work through.
+
+- Verify the exact path the user will use, with realistic data, before calling a feature done. A successful send does not prove a reply works. For email replies, address the reply from the Reply-To header, then From, and never from the Return-Path or envelope bounce address, and test against a real inbound message whose headers differ. Report observed failures, timing, and limits plainly, because a blocked route is not proof that the task is impossible.
+
+- Check empty and future states and scroll continuity when an optimization paginates or lazy loads a timeline or gallery. Empty future periods collapse to a slim marker instead of leading the page at full size, and a loading boundary must not break the scroll effect or drop a footer mid page. An optimization that costs the felt UX is not an improvement.
 
 ## Retain and promote
 
