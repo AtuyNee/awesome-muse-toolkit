@@ -1,6 +1,6 @@
 name: "active_learning"
 title: "Learn and retain verified methods"
-description: "Before proposing where something runs, deploying through a restricted access route, or when stuck, inventory the user's existing resources and access constraints and check memory, methods, skills, and connectors first, then research, test in isolation, and retain verified methods."
+description: "Before proposing where something runs, deploying through a restricted access route, verifying a feature or template the user will use, or when stuck, inventory the user's existing resources and access constraints and check memory, methods, skills, and connectors first, then research, test in isolation, and retain verified methods."
 category: "Work and knowledge"
 include_in_prompt: true
 skill_improvement:
