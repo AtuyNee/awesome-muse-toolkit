@@ -48,6 +48,10 @@
 
 - Check empty and future states and scroll continuity when an optimization paginates or lazy loads a timeline or gallery. Empty future periods collapse to a slim marker instead of leading the page at full size, and a loading boundary must not break the scroll effect or drop a footer mid page. An optimization that costs the felt UX is not an improvement.
 
+- Match effort to the change. A small interface fix that does not change the underlying mechanism, such as login and logout behaving exactly as before, gets done directly and verified live, without a discussion, test, and deploy loop out of proportion to the edit. The user notices and questions the delay.
+
+- Keep joint work actually joint. When another agent or model is building with you, sync every change and finding to them before the next test round and never present a solo patch as a joint result. A collaborator who is out of date cannot catch the bugs their review exists to find, and the user will ask whether the discussion really happened.
+
 ## Retain and promote
 
 - Record a method only after it works: `method-registry add <name> --problem ... --method ... --source ... --evidence ... --limits ...`.

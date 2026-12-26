@@ -10,15 +10,21 @@
 
 - Stop input at the first side effect you did not intend, such as another app opening, a relogin loop, or a loading screen closing. Recover to a known screen when it is safe, disconnect cleanly, and report what happened before asking to touch the device again.
 
+- Give a time estimate before a long build or test and let the user leave. They may watch something else and turn the connection off meanwhile, so agree what happens when they return instead of holding them watching the process, and pause cleanly when the link goes away.
+
+- Return the phone to the app the user was reading, such as their chat in the browser, when testing ends. Leaving a test app in the foreground makes them hunt for the conversation you are reporting in.
+
 ## Navigate at the speed the screen allows
 
 - Move fast through normal menus that are built to be tapped. Reserve strict verification for risky or hard to reverse actions, login and payment steps, and ad or junk popups.
 
 - Verify the foreground app and a fresh frame before any coordinate tap. Never tap from a stale frame, a remembered layout, or a blind guess, and on an unknown screen read its structure, take one safe structured step, and learn from the result.
 
-- Match the sensing method to the surface. Native screens expose a view hierarchy worth probing, while canvas and streamed cloud game screens do not, so judge those from the latest frame and known regions instead of waiting on a hierarchy dump.
+- Match the sensing method to the surface. Native screens expose a view hierarchy worth probing, while canvas and streamed cloud game screens do not, so judge those from the latest frame and known regions instead of waiting on a hierarchy dump. The exception is an app that itself relies on accessibility, where repeated dumps can churn the service being observed, so separate idle stability from dump triggered reconnects in the report.
 
 - Batch a few known safe taps in one shell call when timing matters, and measure the alternatives on the real device before claiming one input channel is faster. Local spawn overhead says nothing about device-side cost.
+
+- Re-verify the focused field after the keyboard opens before typing anything sensitive. The keyboard can shift the layout so a pairing token lands in a label field instead of its own, and if a secret appears in a screenshot or a plain field, clear it, revoke or rotate it, and delete the capture before continuing.
 
 ## Handle ads and redirects like a person
 
