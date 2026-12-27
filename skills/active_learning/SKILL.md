@@ -44,6 +44,12 @@
 
 - Calibrate visual revisions instead of swinging between extremes. When the user calls a display too busy, remove duplication and distraction while keeping the accepted texture and markers, and when they call it too plain, restore texture without bringing back the clutter. Test with real portrait and landscape media so aspect ratios are respected rather than cropped, check overlays on the actual device size, and lead with the live deployed result for review when the user asked to judge the real thing, with mocks as a supplement only.
 
+- Make motion and touch feedback perceptible on the phone, not just present in code. An animation too slow or faint to notice within a few seconds reads as not moving, and a mode switch with no visible tap reaction reads as broken, so check both at real device size and strengthen them until the user can see the change, keeping reduced motion support and cheap transforms so scroll stays smooth.
+
+- Contain mobile overlays and detail cards so nothing zooms or spills off screen, with internal scrolling only and the back control always reachable. Present the user's own artwork clean, with no added border, shadow, or artificial background unless they asked for it, so transparent images stay safe.
+
+- Ship sample content safe by default. Placeholder prices, open slots, contact addresses, and invented facts in a deployable package will publish exactly as written, so default them closed, empty, or clearly labelled, and audit the package for fictional facts before offering a public deploy. Labelled placeholders for missing art are honest, and generated assets never stand in for the user's own work without their say.
+
 - Test a public template from a new deployer's seat. Branding and defaults come from configuration, never from editing code to replace a placeholder title or drop in a banner file, and the default language matches the intended audience with local detection and a visible toggle. Search for placeholder text split across markup for styling, because a plain find and replace misses it, and check optional fields the deploy form may force to be filled, with a harmless placeholder value and a cleanup step after deploy.
 
 - Check empty and future states and scroll continuity when an optimization paginates or lazy loads a timeline or gallery. Empty future periods collapse to a slim marker instead of leading the page at full size, and a loading boundary must not break the scroll effect or drop a footer mid page. An optimization that costs the felt UX is not an improvement.

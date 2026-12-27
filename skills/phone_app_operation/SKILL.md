@@ -10,7 +10,7 @@
 
 - Stop input at the first side effect you did not intend, such as another app opening, a relogin loop, or a loading screen closing. Recover to a known screen when it is safe, disconnect cleanly, and report what happened before asking to touch the device again.
 
-- Give a time estimate before a long build or test and let the user leave. They may watch something else and turn the connection off meanwhile, so agree what happens when they return instead of holding them watching the process, and pause cleanly when the link goes away.
+- Give a time estimate before a long build or test and let the user leave. They may watch something else and turn the connection off meanwhile, so agree what happens when they return instead of holding them watching the process, and pause cleanly when the link goes away. Build reconnects, backoff waits, and repeated measurements into the estimate instead of pricing only the clean run, and report at the upper bound without waiting to be asked.
 
 - Return the phone to the app the user was reading, such as their chat in the browser, when testing ends. Leaving a test app in the foreground makes them hunt for the conversation you are reporting in.
 
@@ -42,7 +42,7 @@
 
 - Claim a stream only after the streamed content itself is on screen. Until then say the stream was not reached and name what blocked it, even when the surrounding pipeline numbers look good.
 
-- Separate changed from verified. A frame difference proves the screen changed, and only a matched expected screen proves the step landed where intended, so label results accordingly instead of rounding up.
+- Separate changed from verified. A frame difference proves the screen changed, and only a matched expected screen proves the step landed where intended, so label results accordingly instead of rounding up. Removing a known bottleneck is not a speed guarantee until the end to end path is measured on the device.
 
 - Report with observation times and honest limits. Cover what was measured, what failed, what was never reached, and the state the device was left in, and let the user's own observation of their screen outrank your telemetry when they disagree.
 
