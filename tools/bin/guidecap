@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Turn step screenshots into an annotated guide.
+
+Concept adapted for Muse from westpoint-io/mimik (MIT): capture a workflow as
+ordered steps, annotate the important region, redact sensitive regions, and
+export the result. This implementation is intentionally small and local: it
+does not record clicks, install a browser extension, call an AI API, or upload
+anything. Muse supplies screenshots and step metadata from work it already did.
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter
+
+
+def box_pixels(box, width, height):
+    if not isinstance(box, (list, tuple)) or len(box) != 4:
+        raise ValueError(f"box must have 4 numbers: {box!r}")
+    vals = [float(v) for v in box]
+    # Values in 0..1 are normalized; larger values are pixels.
+    if all(0 <= v <= 1 for v in vals):
+        vals = [vals[0] * width, vals[1] * height, vals[2] * width, vals[3] * height]
+    x0, y0, x1, y1 = vals
+    x0, x1 = sorted((max(0, min(width, x0)), max(0, min(width, x1))))
+    y0, y1 = sorted((max(0, min(height, y0)), max(0, min(height, y1))))
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        raise ValueError(f"box is too small: {box!r}")
+    return tuple(round(v) for v in (x0, y0, x1, y1))
+
+
+def annotate(src: Path, dst: Path, step: dict, number: int) -> None:
+    with Image.open(src) as opened:
+        image = opened.convert("RGB")  # re-encode: drops source metadata
+    width, height = image.size
+    draw = ImageDraw.Draw(image, "RGBA")
+
+    for redaction in step.get("redact", []):
+        x0, y0, x1, y1 = box_pixels(redaction, width, height)
+        region = image.crop((x0, y0, x1, y1)).filter(ImageFilter.GaussianBlur(radius=max(8, min(x1-x0, y1-y0)//8)))
+        image.paste(region, (x0, y0))
+        draw = ImageDraw.Draw(image, "RGBA")
+
+    focus = step.get("focus")
+    if focus:
+        x0, y0, x1, y1 = box_pixels(focus, width, height)
+        pad = max(4, round(min(width, height) * 0.008))
+        x0, y0 = max(0, x0-pad), max(0, y0-pad)
+        x1, y1 = min(width-1, x1+pad), min(height-1, y1+pad)
+        line = max(3, round(min(width, height) * 0.006))
+        draw.rounded_rectangle((x0, y0, x1, y1), radius=max(6, line*2), outline=(255, 70, 70, 255), width=line)
+        badge_r = max(18, round(min(width, height) * 0.035))
+        cx, cy = x0, y0
+        draw.ellipse((cx-badge_r, cy-badge_r, cx+badge_r, cy+badge_r), fill=(255, 70, 70, 255))
+        label = str(number)
+        bbox = draw.textbbox((0, 0), label)
+        draw.text((cx-(bbox[2]-bbox[0])/2, cy-(bbox[3]-bbox[1])/2-1), label, fill="white")
+
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    image.save(dst, "PNG", optimize=True)
+
+
+def load_spec(path: Path) -> dict:
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(spec, dict) or not isinstance(spec.get("steps"), list) or not spec["steps"]:
+        raise ValueError("spec must be an object with a non-empty steps list")
+    return spec
+
+
+def build(spec_path: Path, out: Path, video: bool, gif: bool, seconds: float) -> dict:
+    spec = load_spec(spec_path)
+    title = str(spec.get("title") or "Guide")
+    intro = str(spec.get("intro") or "")
+    images_dir = out / "images"
+    out.mkdir(parents=True, exist_ok=True)
+    rendered = []
+    for i, step in enumerate(spec["steps"], 1):
+        if not isinstance(step, dict) or not step.get("image"):
+            raise ValueError(f"step {i} needs an image")
+        src = Path(step["image"]).expanduser()
+        if not src.is_absolute():
+            src = spec_path.parent / src
+        if not src.exists():
+            raise FileNotFoundError(src)
+        dst = images_dir / f"step-{i:02d}.png"
+        annotate(src, dst, step, i)
+        rendered.append({
+            "number": i,
+            "title": str(step.get("title") or f"Step {i}"),
+            "description": str(step.get("description") or ""),
+            "image": f"images/{dst.name}",
+        })
+
+    md = [f"# {title}", ""]
+    if intro:
+        md += [intro, ""]
+    for step in rendered:
+        md += [f"## {step['number']}. {step['title']}", ""]
+        if step["description"]:
+            md += [step["description"], ""]
+        md += [f"![{step['title']}]({step['image']})", ""]
+    (out / "guide.md").write_text("\n".join(md), encoding="utf-8")
+
+    cards = []
+    for step in rendered:
+        desc = f"<p>{html.escape(step['description'])}</p>" if step["description"] else ""
+        cards.append(f"<section><h2>{step['number']}. {html.escape(step['title'])}</h2>{desc}<img src=\"{step['image']}\" alt=\"{html.escape(step['title'])}\"></section>")
+    page = f"""<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{html.escape(title)}</title><style>body{{font-family:system-ui,sans-serif;max-width:900px;margin:auto;padding:24px;line-height:1.55}}img{{max-width:100%;border:1px solid #ccc;border-radius:12px}}section{{margin:36px 0}}</style></head><body><h1>{html.escape(title)}</h1>{'<p>'+html.escape(intro)+'</p>' if intro else ''}{''.join(cards)}</body></html>"""
+    (out / "guide.html").write_text(page, encoding="utf-8")
+    (out / "guide.json").write_text(json.dumps({"title": title, "intro": intro, "steps": rendered}, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    outputs = ["guide.md", "guide.html", "guide.json"]
+    if video or gif:
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            raise RuntimeError("ffmpeg not found")
+        pattern = str(images_dir / "step-%02d.png")
+        if video:
+            subprocess.run([ffmpeg, "-y", "-framerate", str(1/seconds), "-i", pattern,
+                            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+                            "-r", "30", str(out / "guide.mp4")], check=True, capture_output=True, text=True)
+            outputs.append("guide.mp4")
+        if gif:
+            subprocess.run([ffmpeg, "-y", "-framerate", str(1/seconds), "-i", pattern,
+                            "-vf", "scale=960:-2:flags=lanczos", str(out / "guide.gif")],
+                           check=True, capture_output=True, text=True)
+            outputs.append("guide.gif")
+    return {"ok": True, "title": title, "steps": len(rendered), "out": str(out), "outputs": outputs}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build an annotated step guide from screenshots (Mimik-inspired, local-only).")
+    parser.add_argument("spec", help="JSON spec: {title,intro,steps:[{title,description,image,focus:[x0,y0,x1,y1],redact:[[..]]}]}")
+    parser.add_argument("--out", required=True, help="output directory")
+    parser.add_argument("--video", action="store_true", help="also export guide.mp4")
+    parser.add_argument("--gif", action="store_true", help="also export guide.gif")
+    parser.add_argument("--seconds-per-step", type=float, default=2.5)
+    args = parser.parse_args()
+    if args.seconds_per_step <= 0:
+        parser.error("--seconds-per-step must be positive")
+    try:
+        result = build(Path(args.spec).expanduser(), Path(args.out).expanduser(), args.video, args.gif, args.seconds_per_step)
+    except Exception as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}), file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

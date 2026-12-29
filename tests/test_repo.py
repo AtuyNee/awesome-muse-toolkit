@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = ["context_budget", "internet_reach", "skill_inventory", "active_learning", "retro_web1_anime_ux", "phone_app_operation"]
-WRAPPERS = ["ctx", "lp-fetch", "reach", "skill-inventory", "method-registry", "qre"]
+SKILLS = ["context_budget", "internet_reach", "skill_inventory", "active_learning", "retro_web1_anime_ux", "phone_app_operation", "guide_capture"]
+WRAPPERS = ["ctx", "lp-fetch", "reach", "skill-inventory", "method-registry", "qre", "guidecap"]
 CREDITED = [
     "mksglu/context-mode",
     "lightpanda-io/browser",
@@ -19,6 +19,7 @@ CREDITED = [
     "sharkdp/hyperfine",
     "yt-dlp/yt-dlp",
     "JuliusBrussee/caveman",
+    "westpoint-io/mimik",
 ]
 
 

@@ -81,6 +81,19 @@ studied and adapted.
   verification before coordinate taps, safe ad/redirect handling, and honest
   per-stage reporting.
 
+### Mimik
+
+- Project: https://github.com/westpoint-io/mimik
+- Tested commit: `38a2756d03bdc77464bc328d70f27725241bf675`
+- License: MIT
+- Borrowed: the concept of capturing a workflow as ordered annotated steps
+  with focus highlights, redaction, and multi-format export.
+- Adapted: `guidecap` is an original small local implementation driven by
+  screenshots Muse already captured plus a JSON step spec, with the
+  `guide_capture` skill covering privacy and content fit. The upstream
+  browser extension (broad `<all_urls>` site access) and desktop app are not
+  installed, and no upstream source or binary is vendored.
+
 ## Upstream CLI tools installed by the installer
 
 | Tool | Project | Tested version | License |

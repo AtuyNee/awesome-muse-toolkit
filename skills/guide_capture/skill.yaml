@@ -1,0 +1,8 @@
+name: "guide_capture"
+title: "Turn workflows into annotated guides"
+description: "Use guidecap to turn ordered workflow screenshots into annotated Markdown, HTML, MP4, or GIF guides for tutorials, Facebook carousels, YouTube walkthroughs, onboarding, and documentation, with focus boxes and privacy redaction."
+category: "Work and knowledge"
+include_in_prompt: true
+skill_improvement:
+  managed: true
+  status: active
