@@ -22,6 +22,8 @@ packages are **not** vendored here.
 - [Related Muse projects](#related-muse-projects)
 - [Evaluated but not adopted as-is](#evaluated-but-not-adopted-as-is)
 - [Install](#install)
+  - [Start here: minimal token-saving package](#start-here-minimal-token-saving-package)
+  - [Full install](#full-install)
 - [Design principles](#design-principles)
 - [Benchmarks and evidence](#benchmarks-and-evidence)
 - [Credits and licenses](#credits-and-licenses)
@@ -86,6 +88,68 @@ does not bundle their binaries in this repository.
 | muse-active-learning global snippet | Not copied verbatim. The method registry keeps the learning loop without forcing GitHub search or approval for every small method. |
 
 ## Install
+
+Reading this repository does not install anything: every Muse has its own
+workspace, so the skills, wrappers, and upstream tools below only exist on a
+machine after they are copied and installed there. Most people should start
+with the minimal package and add the rest only when a real task needs it.
+Installing everything up front adds maintenance and context load without
+saving tokens.
+
+### Start here: minimal token-saving package
+
+This is the generally useful core: search and aggregate before reading large
+output, keep raw output in a local index, fetch public pages through a light
+complementary browser, and record methods that actually worked.
+
+- Skills: `context_budget`, `active_learning`
+- Wrappers: `ctx`, `lp-fetch`, `method-registry`
+- Upstream tools: `rg` (ripgrep), `fd`, `context-mode`, `lightpanda`
+
+```bash
+git clone https://github.com/AtuyNee/awesome-muse-toolkit.git
+cd awesome-muse-toolkit
+
+mkdir -p ~/workspace/custom-skills ~/workspace/tools/bin ~/workspace/methods
+cp -R skills/context_budget skills/active_learning \
+  ~/workspace/custom-skills/
+cp tools/bin/ctx tools/bin/lp-fetch tools/bin/method-registry \
+  ~/workspace/tools/bin/
+cp tools/install-cli-tools.py ~/workspace/tools/
+chmod +x ~/workspace/tools/bin/* ~/workspace/tools/install-cli-tools.py
+
+# Selective install: only the upstream tools this package needs.
+# The installer prints each tool's version as it verifies it.
+~/workspace/tools/install-cli-tools.py rg fd context-mode lightpanda
+
+export PATH="$HOME/workspace/tools/bin:$PATH"
+rg --version
+fd --version
+ctx doctor
+LIGHTPANDA_DISABLE_TELEMETRY=true lightpanda version
+method-registry list
+```
+
+Installing the tools alone does not change behavior. Record the habit where
+your Muse will keep it (for example in `AGENTS.md` or memory): search and
+aggregate before reading large output, prefer official/public routes first,
+use `ctx` for output that would flood the context, and record verified
+methods with `method-registry`. Note that `~/workspace/tools/bin` is not on
+the default `PATH`; either export it in each shell that needs it or record
+that prefix in the same place.
+
+Add the rest later, only when needed:
+
+- `internet_reach` with `reach`, `qre`, and `yt-dlp` if public research
+  (GitHub, YouTube, Bilibili, RSS, web) is frequent.
+- `skill_inventory` for an occasional read-only audit of installed skills.
+- `phone_app_operation`, `guide_capture`, and `retro_web1_anime_ux` are
+  situational: phone testing, screenshot guides, and one maintainer's
+  Web 1.0 anime taste.
+- `ast-grep`, `tokei`, and `hyperfine` only for the coding tasks that call
+  for structural search, code statistics, or benchmarking.
+
+### Full install
 
 Clone the repository, copy the skills into Muse's custom-skills directory,
 copy the wrappers into `~/workspace/tools/bin`, then install upstream tools:

@@ -22,6 +22,8 @@ upstream **tidak** disertakan di sini.
 - [Proyek Muse terkait](#proyek-muse-terkait)
 - [Dievaluasi tetapi tidak diadopsi apa adanya](#dievaluasi-tetapi-tidak-diadopsi-apa-adanya)
 - [Instalasi](#instalasi)
+  - [Mulai dari sini: paket minimal hemat token](#mulai-dari-sini-paket-minimal-hemat-token)
+  - [Instalasi penuh](#instalasi-penuh)
 - [Prinsip desain](#prinsip-desain)
 - [Benchmark dan bukti](#benchmark-dan-bukti)
 - [Kredit dan lisensi](#kredit-dan-lisensi)
@@ -86,6 +88,68 @@ tidak dibundel di repository ini.
 | Snippet global muse-active-learning | Tidak disalin persis. Registri metode menjaga loop pembelajaran tanpa memaksakan pencarian GitHub atau persetujuan untuk setiap metode kecil. |
 
 ## Instalasi
+
+Membaca repository ini tidak memasang apa pun: setiap Muse punya workspace
+sendiri, jadi skill, wrapper, dan alat upstream di bawah ini baru ada di suatu
+mesin setelah disalin dan dipasang di sana. Kebanyakan orang sebaiknya mulai
+dari paket minimal dan menambahkan sisanya hanya bila tugas nyata
+membutuhkannya. Memasang semuanya di awal menambah beban perawatan dan
+konteks tanpa menghemat token.
+
+### Mulai dari sini: paket minimal hemat token
+
+Ini inti yang umumnya berguna: cari dan agregasikan dulu sebelum membaca
+output besar, simpan output mentah di indeks lokal, ambil halaman publik lewat
+browser pelengkap yang ringan, dan catat metode yang benar-benar berhasil.
+
+- Skill: `context_budget`, `active_learning`
+- Wrapper: `ctx`, `lp-fetch`, `method-registry`
+- Alat upstream: `rg` (ripgrep), `fd`, `context-mode`, `lightpanda`
+
+```bash
+git clone https://github.com/AtuyNee/awesome-muse-toolkit.git
+cd awesome-muse-toolkit
+
+mkdir -p ~/workspace/custom-skills ~/workspace/tools/bin ~/workspace/methods
+cp -R skills/context_budget skills/active_learning \
+  ~/workspace/custom-skills/
+cp tools/bin/ctx tools/bin/lp-fetch tools/bin/method-registry \
+  ~/workspace/tools/bin/
+cp tools/install-cli-tools.py ~/workspace/tools/
+chmod +x ~/workspace/tools/bin/* ~/workspace/tools/install-cli-tools.py
+
+# Instalasi selektif: hanya alat upstream yang dibutuhkan paket ini.
+# Installer mencetak versi tiap alat saat memverifikasinya.
+~/workspace/tools/install-cli-tools.py rg fd context-mode lightpanda
+
+export PATH="$HOME/workspace/tools/bin:$PATH"
+rg --version
+fd --version
+ctx doctor
+LIGHTPANDA_DISABLE_TELEMETRY=true lightpanda version
+method-registry list
+```
+
+Memasang alatnya saja tidak mengubah kebiasaan. Catat kebiasaannya di tempat
+yang akan diingat Muse-mu (misalnya `AGENTS.md` atau memori): cari dan
+agregasikan dulu sebelum membaca output besar, dahulukan jalur resmi/publik,
+pakai `ctx` untuk output yang akan membanjiri konteks, dan catat metode
+terverifikasi dengan `method-registry`. Perlu diingat,
+`~/workspace/tools/bin` tidak ada di `PATH` bawaan; ekspor di setiap shell
+yang membutuhkannya atau catat awalan itu di tempat yang sama.
+
+Tambahkan sisanya nanti, hanya bila dibutuhkan:
+
+- `internet_reach` dengan `reach`, `qre`, dan `yt-dlp` bila riset publik
+  (GitHub, YouTube, Bilibili, RSS, web) sering dilakukan.
+- `skill_inventory` untuk audit read-only sesekali atas skill terpasang.
+- `phone_app_operation`, `guide_capture`, dan `retro_web1_anime_ux` bersifat
+  situasional: tes HP, panduan screenshot, dan selera Web 1.0 anime satu
+  pengelola.
+- `ast-grep`, `tokei`, dan `hyperfine` hanya untuk tugas coding yang memang
+  membutuhkan pencarian struktural, statistik kode, atau benchmark.
+
+### Instalasi penuh
 
 Clone repository-nya, salin skill ke direktori custom-skills Muse, salin
 wrapper ke `~/workspace/tools/bin`, lalu pasang alat upstream:
